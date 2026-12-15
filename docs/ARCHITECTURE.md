@@ -115,6 +115,18 @@ Validates Bitcoin block headers and tracks network metrics:
    Bitcoin's exact retarget result at each boundary. An oracle seeded mid-period needs the period's
    first block from the owner (`recordPeriodStart()`); until then the boundary is refused.
 
+**Clock assumption.** Bitcoin nodes refuse a header more than two hours ahead of their own clock. The
+oracle applies the same two hours to the deployment chain's `block.timestamp`, which the sequencer sets:
+- *Chain clock ahead.* Base's derivation rules allow a block with transactions to be at most 1,800
+  seconds ahead of its L1 origin. In the worst case the oracle accepts a header up to 2 h 30 min ahead of
+  L1 time. The header still needs full proof of work, the required difficulty and the right parent.
+- *Chain clock behind.* During or after a sequencer outage the clock can lag. Valid headers are then
+  refused (`BlockHeaderOracle_TimestampTooNew`) until it catches up, and can be submitted again. This
+  delays settlement but cannot produce a wrong result.
+
+Before deploying to another chain, confirm how far its block producer may move the timestamp. The
+two-hour window is only suitable if that drift is small compared with two hours.
+
 #### OracleAdapterFacet
 View-only facet that exposes Bitcoin question data for condition resolution. It maps
 block data to conditional-token outcomes and supports difficulty-threshold,

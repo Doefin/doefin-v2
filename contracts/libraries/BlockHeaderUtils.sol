@@ -16,7 +16,10 @@ library BlockHeaderUtils {
     uint256 internal constant DIFFICULTY_ADJUSTMENT_INTERVAL = 2016;
     uint256 internal constant POW_TARGET_TIMESPAN = 14 days;
     uint256 internal constant POW_LIMIT = BASE_DIFFICULTY_TARGET;
-    /// @dev Bitcoin Core `MAX_FUTURE_BLOCK_TIME`.
+    /// @dev Bitcoin Core `MAX_FUTURE_BLOCK_TIME`, measured here against `block.timestamp`. DOE-19:
+    ///      assumes the deployment chain's clock stays close to real time (Base: at most 30 minutes
+    ///      ahead of its L1 origin). Check this before deploying to another chain; see
+    ///      docs/ARCHITECTURE.md, "Clock assumption".
     uint256 internal constant MAX_FUTURE_BLOCK_TIME = 2 hours;
     /// @dev Sign bit of a compact target's 24-bit mantissa (0x00800000).
     uint256 private constant COMPACT_SIGN_BIT = 1 << 23;
