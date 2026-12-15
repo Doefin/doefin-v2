@@ -9,8 +9,9 @@ pragma solidity ^0.8.20;
 //
 // Verbatim copy of contracts/facets/DoefinV1BlockHeaderOracleFacet.sol at commit
 // 58c6982 (the parent of the SCRUM-521 fix ad9fa51), i.e. the facet that froze the
-// Base-mainnet oracle on 2026-09-15 (SEC-015). The ONLY edits are this banner and the
-// contract name (DoefinV1BlockHeaderOracle -> PreFixDoefinV1BlockHeaderOracle). The
+// Base-mainnet oracle on 2026-09-15 (SEC-015). The ONLY edits are this banner, the
+// contract name (DoefinV1BlockHeaderOracle -> PreFixDoefinV1BlockHeaderOracle) and an empty
+// recordPeriodStart, which the interface gained later (DOE-02) and the harness never calls. The
 // fix commit changed nothing in this file but the two rewind expressions in
 // submitBatchBlocks, so this copy differs from the production facet in exactly the
 // SEC-015 arithmetic:
@@ -107,6 +108,9 @@ contract PreFixDoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
         ds.blockHeaderOracleStorage.nextBlockIndex = 0;
         ds.blockHeaderOracleStorage.currentBlockHeight = initialBlockHeight + LibDoefinStorage.NUM_OF_BLOCK_HEADERS - 1;
     }
+
+    /// @dev Not part of the pre-fix facet: present only so this copy still implements the interface.
+    function recordPeriodStart(LibDoefinStorage.BlockHeader calldata) external pure {}
 
     /// @inheritdoc IDoefinBlockHeaderOracle
     function submitNextBlock(LibDoefinStorage.BlockHeader calldata _newBlockHeader) external {

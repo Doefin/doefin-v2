@@ -3,9 +3,9 @@
 // ----------------------------------------------------------------------------
 // STATUS: FIXED (SCRUM-214) — `_verifyBlockHeader` checks PoW against the header's OWN target
 // (`BlockHeaderUtils.meetsOwnTarget`) and the new nBits against Bitcoin's retarget rule
-// (`_verifyDifficulty`). These tests initialise mid-period, so the boundary is checked by the
-// 4x-clamp fallback (period start not recorded); the exact `CalculateNextWorkRequired` path is
-// checked against this same boundary in test/unit/BlockHeaderUtils/BlockHeaderUtils.retarget.test.js.
+// (`_verifyDifficulty`). These tests initialise mid-period and supply the real first block of the
+// closing period with `recordPeriodStart`, so the boundary is checked by the exact
+// `CalculateNextWorkRequired` rule. (The 4x-clamp fallback used here before was removed by DOE-02.)
 //
 // Failure scenario (no attacker needed)
 //
@@ -40,7 +40,7 @@ const path = require("path");
 const { expect } = require("chai");
 const sc = require("../utils/syntheticChain.js");
 const { isolateChainState } = require("../utils/oracleAuditFixture.js");
-const { snapshotFixture, deployOracleAuditDiamond, submitEach, loadRealHeaders } = require("../utils/oracleAuditFixture.js");
+const { snapshotFixture, deployOracleAuditDiamond, submitEach, loadRealHeaders, recordRealPeriodStart } = require("../utils/oracleAuditFixture.js");
 
 const DOWN = loadRealHeaders(path.join(__dirname, "../data/orc002_retarget_689472/blocks-689438-689475.json"));
 const UP = loadRealHeaders(path.join(__dirname, "../data/orc002_retarget_689472/blocks-971695-971713-upward.json"));
@@ -55,6 +55,7 @@ function bufferBefore(fixture, boundary) {
     const ctx = await deployOracleAuditDiamond();
     const from = boundary - RING;
     await (await ctx.oracle.initializeBlockHeaderOracle(fixture.headers(from, boundary - 1), from)).wait();
+    await recordRealPeriodStart(ctx, boundary);
     return ctx;
   });
 }
@@ -126,12 +127,11 @@ describe("PENTEST · ORC-002 (HIGH) — honest first block of a lower-difficulty
     expect(await ctx.oracle.getCurrentBlockHeight()).to.equal(689475);
   });
 
-  it("ATTACK BLOCKED — at the boundary a header must still carry its own target's work: 689472 with the old nBits reverts", async function () {
-    // Declaring the previous period's (harder) nBits changes the hash; the real nonce no longer
-    // meets either target, so the header is refused rather than accepted on the old rule.
+  it("ATTACK BLOCKED — at the boundary only the retarget result is accepted: 689472 with the old nBits reverts", async function () {
+    // The previous period's (harder) nBits is not the value the retarget rule requires.
     const ctx = await loadDown();
     const altered = { ...DOWN.byHeight[DOWN_BOUNDARY], nBits: 0x170e1ef9 };
-    await expect(ctx.oracle.submitNextBlock(altered)).to.be.revertedWith("BlockHeaderOracle_InvalidBlockHash()");
+    await expect(ctx.oracle.submitNextBlock(altered)).to.be.revertedWith("BlockHeaderOracle_UnexpectedDifficulty()");
     expect(await ctx.oracle.getCurrentBlockHeight()).to.equal(DOWN_BOUNDARY - 1);
   });
 

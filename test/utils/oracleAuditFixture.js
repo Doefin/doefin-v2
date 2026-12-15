@@ -7,6 +7,7 @@
 //
 // Like test/utils/auditFixture.js, this file registers no tests.
 
+const path = require("path");
 const { ethers, network } = require("hardhat");
 const { deployDiamond } = require("../../scripts/deploy.js");
 const sc = require("./syntheticChain.js");
@@ -32,15 +33,15 @@ async function evmRevert(id) {
  * `loadFixture` equivalent (hardhat-network-helpers is not installed): runs `setup`
  * once, snapshots, and on every later call reverts to that snapshot (re-snapshotting,
  * because evm_revert consumes the id). Each returned function owns its own snapshot.
+ * Reverting to an older fixture's snapshot discards every later one; evm_revert then returns
+ * false for those, and the fixture is set up again instead of running on the wrong state.
  */
 function snapshotFixture(setup) {
   let id = null;
   let ctx = null;
   return async function load() {
-    if (id === null) {
+    if (id === null || !(await evmRevert(id))) {
       ctx = await setup();
-    } else {
-      await evmRevert(id);
     }
     id = await evmSnapshot();
     return ctx;
@@ -140,6 +141,30 @@ async function initSyntheticOracle(ctx, { startHeight = 806500, startTimestamp, 
   return init;
 }
 
+/**
+ * Real first blocks of the difficulty periods that close at 42336, 689472 and 971712. An oracle
+ * seeded mid-period needs one before it can cross that boundary (DOE-02).
+ */
+const PERIOD_STARTS = loadRealHeaders(path.join(__dirname, "../data/retarget_period_starts/period-starts.json"));
+
+/** Owner supplies the real first block of the period that closes at `boundary`. */
+async function recordRealPeriodStart(ctx, boundary) {
+  const [header] = PERIOD_STARTS.headers(boundary - sc.EPOCH_LENGTH, boundary - sc.EPOCH_LENGTH);
+  return (await ctx.oracle.connect(ctx.signers.owner).recordPeriodStart(header)).wait();
+}
+
+/**
+ * Owner supplies a synthetic first block for the period that closes at `boundary`, two weeks
+ * before `tip`. Any target easier than mainnet's powLimit retargets to exactly powLimit, so the
+ * boundary header of a synthetic chain must declare 0x1d00ffff — and cannot be mined in JS.
+ */
+async function recordSyntheticPeriodStart(ctx, boundary, tip) {
+  const height = boundary - sc.EPOCH_LENGTH;
+  const parent = { blockHash: sc.merkleFor("period-start-parent", height), blockNumber: height - 1, timestamp: 0, nBits: tip.nBits };
+  const header = sc.nextHeader(parent, { timestamp: Number(tip.timestamp) - 14 * 86400, tag: "period-start" });
+  return (await ctx.oracle.connect(ctx.signers.owner).recordPeriodStart(sc.toContract(header))).wait();
+}
+
 /** submitNextBlock each header in order, keeping the EVM clock at or past each header's timestamp. */
 async function submitEach(ctx, headers, { caller } = {}) {
   const receipts = [];
@@ -199,6 +224,9 @@ module.exports = {
   createDuration,
   payouts,
   initSyntheticOracle,
+  PERIOD_STARTS,
+  recordRealPeriodStart,
+  recordSyntheticPeriodStart,
   submitEach,
   submitBatch,
   loadRealHeaders,

@@ -218,6 +218,9 @@ library Events {
     event BlockReorged(bytes32 merkleRootHash);
     event BlockSubmitted(bytes32 blockHash, uint32 timestamp);
 
+    /// @notice Emitted when the owner supplies the first block of a difficulty period that predates the seed
+    event PeriodStartRecorded(uint256 indexed height, bytes32 blockHash, uint32 timestamp);
+
     // ========================================
     // ORACLE ADAPTER EVENTS
     // ========================================

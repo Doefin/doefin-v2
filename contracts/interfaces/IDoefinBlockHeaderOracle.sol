@@ -24,6 +24,22 @@ interface IDoefinBlockHeaderOracle {
         uint256 initialBlockHeight
     ) external;
 
+    /**
+     * @notice Supplies the first block of a difficulty period that started before the oracle's seed
+     * @dev Owner only. Required after a mid-period seed: the retarget rule at the next 2016-block
+     *      boundary needs this block's timestamp, and the oracle refuses the boundary without it.
+     * @param periodStartHeader The period's first block header; `blockNumber` must be its height
+     * @custom:emits PeriodStartRecorded
+     * @custom:reverts LibDiamond.NotContractOwner if the caller is not the Diamond owner
+     * @custom:reverts BlockHeaderOracle_InvalidPeriodStart if the oracle is not initialised, or the
+     *      height is above the tip or not a multiple of 2016
+     * @custom:reverts BlockHeaderOracle_PeriodStartAlreadyRecorded if the timestamp is already known
+     * @custom:reverts ValueOutOfRange if no stored header belongs to that period
+     * @custom:reverts BlockHeaderOracle_UnexpectedDifficulty if its nBits is not the period's
+     * @custom:reverts BlockHeaderOracle_InvalidBlockHash if it lacks valid proof of work
+     */
+    function recordPeriodStart(LibDoefinStorage.BlockHeader calldata periodStartHeader) external;
+
     // Interface methods
     /**
      * @notice Allows anyone to submit a confirmed block header

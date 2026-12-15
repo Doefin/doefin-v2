@@ -33,10 +33,11 @@
 //   ⇒ the header CANNOT be submitted at 206 threshold / 101 range / 97 duration questions.
 //   (Exact figures are logged by the tests; they move by a few gas with header calldata.)
 //
-// Setup: fresh synthetic oracle (tip ~10 min behind chain time) 11 blocks before a retarget
-// boundary B; threshold/range questions target B (next epoch), duration questions start at
-// B − 1, so the CONTROL also holds under ORC-006's epoch/freshness rules and a per-height cap
-// of 50.
+// Setup: oracle seeded with real mainnet headers, tip 11 blocks before the retarget boundary
+// B = 689472; threshold/range questions target B (next epoch), duration questions start at
+// B − 1, so the CONTROL also holds under ORC-006's epoch rule and a per-height cap of 50.
+// (Real headers because a synthetic chain cannot cross a boundary: the exact retarget rule that
+// DOE-02 enforces requires mainnet proof of work there.)
 //
 //   (The review estimated 60–120k / 150–250k per question and 70–250 questions; the measured
 //   threshold count is at the top of that range, range/duration questions lower.)
@@ -45,6 +46,7 @@
 //
 //   A runaway or compromised market maker freezes the oracle for every market.
 
+const path = require("path");
 const { expect } = require("chai");
 const sc = require("../utils/syntheticChain.js");
 const { isolateChainState } = require("../utils/oracleAuditFixture.js");
@@ -52,7 +54,8 @@ const {
   BASE_PER_TX_GAS_CAP,
   snapshotFixture,
   deployOracleAuditDiamond,
-  initSyntheticOracle,
+  loadRealHeaders,
+  recordRealPeriodStart,
   createThreshold,
   createRange,
   createDuration,
@@ -63,15 +66,22 @@ const {
 const TEN_BUCKETS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const TEN_DURATION_BUCKETS = [600, 1200, 1800, 2400, 3000, 3600, 4200, 4800, 5400, 6000];
 
-// The oracle is fresh and its tip sits 11 blocks before a retarget boundary B. Threshold and
+const DATA = path.join(__dirname, "../data/orc002_retarget_689472");
+const REAL = loadRealHeaders(path.join(DATA, "blocks-689438-689475.json"));
+const REAL_END = loadRealHeaders(path.join(DATA, "blocks-689476-689478.json"));
+
+// The oracle's tip sits 11 blocks before a retarget boundary B. Threshold and
 // range questions target B (first block of the NEXT epoch — valid under ORC-006's epoch rule);
 // duration questions start at B − 1 (10 blocks past the tip) for 1 block. All settle at B + 6.
-const BOUNDARY = sc.EPOCH_LENGTH * 401; // 808,416
+const BOUNDARY = 689472;
 const load = snapshotFixture(async () => {
   const ctx = await deployOracleAuditDiamond();
-  const init = await initSyntheticOracle(ctx, { startHeight: BOUNDARY - 11 - sc.NUM_OF_BLOCK_HEADERS + 1, fresh: true });
+  const from = BOUNDARY - 11 - sc.NUM_OF_BLOCK_HEADERS + 1;
+  const init = REAL.headers(from, BOUNDARY - 11);
+  await (await ctx.oracle.initializeBlockHeaderOracle(init, from)).wait();
+  await recordRealPeriodStart(ctx, BOUNDARY);
   const tip = init[init.length - 1];
-  const chain = sc.extendChain(tip, BOUNDARY + sc.SETTLEMENT_DELAY - tip.blockNumber, { tag: "orc009" });
+  const chain = [...REAL.headers(BOUNDARY - 10, 689475), ...REAL_END.headers(689476, BOUNDARY + sc.SETTLEMENT_DELAY)];
   return { ...ctx, tip, chain, settlement: chain[chain.length - 1] };
 });
 

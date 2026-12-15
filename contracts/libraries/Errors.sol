@@ -233,6 +233,16 @@ library Errors {
     /// @notice Thrown when submitBatchBlocks is called with no headers
     error BlockHeaderOracle_EmptyBatch();
 
+    /// @notice Thrown at a retarget boundary when the closing period's first timestamp is unknown
+    /// @param height Height of the missing period start (supply it with recordPeriodStart)
+    error BlockHeaderOracle_PeriodStartMissing(uint256 height);
+
+    /// @notice Thrown when a supplied period start is not a 2016-block boundary at or below the tip
+    error BlockHeaderOracle_InvalidPeriodStart();
+
+    /// @notice Thrown when the timestamp of a period start is already recorded
+    error BlockHeaderOracle_PeriodStartAlreadyRecorded();
+
     // ========================================
     // ORACLE ADAPTER ERRORS
     // ========================================

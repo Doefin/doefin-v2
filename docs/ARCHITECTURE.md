@@ -110,7 +110,9 @@ Validates Bitcoin block headers and tracks network metrics:
 1. Previous block hash linkage
 2. Timestamp validation (> median of the previous 11 blocks)
 3. Proof-of-work verification (SHA-256 double hash)
-4. Difficulty-adjustment verification (every 2016 blocks)
+4. Difficulty-adjustment verification: nBits is constant inside a 2016-block period and must equal
+   Bitcoin's exact retarget result at each boundary. An oracle seeded mid-period needs the period's
+   first block from the owner (`recordPeriodStart()`); until then the boundary is refused.
 
 #### OracleAdapterFacet
 View-only facet that exposes Bitcoin question data for condition resolution. It maps

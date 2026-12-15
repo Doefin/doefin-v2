@@ -69,6 +69,8 @@ const {
   submitEach,
   submitBatch,
   loadRealHeaders,
+  recordRealPeriodStart,
+  recordSyntheticPeriodStart,
 } = require("../utils/oracleAuditFixture.js");
 
 const REAL = loadRealHeaders(path.join(__dirname, "../data/orc001_real_pow_2010/blocks-42312-42350.json"));
@@ -111,6 +113,7 @@ function attackerBranch(extra) {
 const loadReal2010 = snapshotFixture(async () => {
   const ctx = await deployOracleAuditDiamond();
   await (await ctx.oracle.initializeBlockHeaderOracle(REAL.headers(INIT_FROM, TIP), INIT_FROM)).wait();
+  await recordRealPeriodStart(ctx, TARGET_HEIGHT); // seeded mid-period (DOE-02)
   return ctx;
 });
 
@@ -176,16 +179,17 @@ describe("PENTEST · ORC-001 (CRITICAL) — nBits never validated; PoW vs parent
 
   it("ATTACK BLOCKED (b) — a header whose hash is ABOVE its own declared target (but below its parent's) reverts InvalidBlockHash", async function () {
     const ctx = await deployOracleAuditDiamond();
-    // The child sits on a retarget boundary and declares a 2x harder target — inside Bitcoin's
-    // 4x clamp, so the difficulty rule accepts the nBits. Only its proof of work is wrong.
+    // The child sits on a retarget boundary and declares exactly the target the retarget rule
+    // requires (mainnet's powLimit, far harder than the regtest parent). Only its proof of work is wrong.
     const boundary = sc.EPOCH_LENGTH * 500; // 1,008,000
     const init = await initSyntheticOracle(ctx, { startHeight: boundary - sc.NUM_OF_BLOCK_HEADERS });
     const parent = init[init.length - 1];
+    await recordSyntheticPeriodStart(ctx, boundary, parent);
     const parentTarget = sc.contractTarget(parent.nBits);
-    const ownTarget = sc.contractTarget(sc.NBITS.REGTEST_HALF);
+    const ownTarget = sc.contractTarget(sc.NBITS.MAINNET_POW_LIMIT);
 
     const child = sc.nextHeader(parent, {
-      nBits: sc.NBITS.REGTEST_HALF,
+      nBits: sc.NBITS.MAINNET_POW_LIMIT,
       tag: "orc001-b",
       accept: (h) => h >= ownTarget && h < parentTarget,
     });
