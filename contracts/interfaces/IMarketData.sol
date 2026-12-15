@@ -58,7 +58,7 @@ interface IMarketData {
     /// @return conditionId The condition identifier
     /// @return collateralToken The collateral token address
     /// @return unit The collateral token unit
-    /// @return complementId The complement position ID
+    /// @return complementId The complement position ID (0 for a market with three or more outcomes)
     /// @return metadata The complete market metadata
     function getPositionInfo(uint256 positionId)
         external

@@ -175,7 +175,8 @@ contract MarketDataFacet is IMarketData {
      * @return conditionId The unique condition identifier associated with the position
      * @return collateralToken The address of the ERC20 collateral token for the position
      * @return unit The unit per pair value for collateral token precision
-     * @return complementId The complement position ID representing the opposite outcome
+     * @return complementId The complement position ID representing the opposite outcome; 0 for a
+     *         market with three or more outcomes, which has no single complement (DOE-15)
      * @return metadata Complete market metadata including all market configuration data
      * @custom:view Read-only comprehensive position data aggregation
      * @custom:optimization Single validation with multiple data access for efficiency
@@ -200,7 +201,7 @@ contract MarketDataFacet is IMarketData {
         // regression check).
         conditionId = LibPositionRegistry.getConditionId(positionId);
         collateralToken = LibPositionRegistry.getCollateralToken(positionId);
-        complementId = LibPositionRegistry.getComplement(positionId);
+        (, complementId) = LibPositionRegistry.tryGetComplement(positionId);
         metadata = LibPositionRegistry.getMarketMetadata(positionId);
 
         // Get unit from the admin-config namespace

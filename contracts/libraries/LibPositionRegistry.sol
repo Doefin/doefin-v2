@@ -47,6 +47,21 @@ library LibPositionRegistry {
     }
 
     /**
+     * @notice Non-reverting complement lookup for a registered position
+     * @dev DOE-15 — a position of a market with three or more outcomes has no single complement.
+     * @param positionId The position ID to find the complement for
+     * @return exists True if the position's market is binary
+     * @return complementId The other position of a binary market; 0 otherwise
+     * @custom:reverts InvalidPositionId if positionId is not registered
+     */
+    function tryGetComplement(uint256 positionId) internal view returns (bool exists, uint256 complementId) {
+        validatePositionId(positionId);
+        LibDoefinStorage.PositionRegistryStorage storage registry = LibDoefinStorage.appStorage().positionRegistry;
+        if (registry.marketsByKey[registry.marketKeyByPositionId[positionId]].positionIds.length != 2) return (false, 0);
+        return (true, getComplement(positionId));
+    }
+
+    /**
      * @notice Retrieves the collateral token address for a given position
      * @dev Looks up the market metadata to determine which ERC20 token backs this position
      * @param positionId The position ID to query
