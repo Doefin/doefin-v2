@@ -86,7 +86,10 @@ describe("CertiK DOE-05 (LOW) — median-time-past before the seed", function ()
 
   it("medianBlockTime reverts before the oracle is seeded, and works right after", async function () {
     const fresh = await deployOracleAuditDiamond();
-    await expect(fresh.oracle.medianBlockTime()).to.be.reverted; // a view call: ethers v5 cannot decode the custom error
+    // A view call: ethers v5 cannot decode the custom error, so compare the selector.
+    const error = await fresh.oracle.medianBlockTime().then(() => null, (e) => e);
+    const data = String(error?.data || error?.error?.data || "");
+    expect(data.slice(0, 10)).to.equal(ethers.utils.id("BlockHeaderOracle_MissingAncestorTimestamp(uint256)").slice(0, 10));
     const seed = await initSyntheticOracle(fresh);
     expect(await fresh.oracle.medianBlockTime()).to.equal(sc.honestMtp(seed));
   });
