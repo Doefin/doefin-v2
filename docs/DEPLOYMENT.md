@@ -135,6 +135,7 @@ npx hardhat run scripts/admin-scripts/initializeOracle.js --network NETWORK_NAME
 **Seed behind Bitcoin's tip.** Choose 17 headers that end at least 6 blocks below the current tip and
 submit the rest as normal. The oracle has no timestamps for the blocks before the seed, so it refuses a
 reorg that replaces one of the first 11 seeded blocks (`BlockHeaderOracle_MissingAncestorTimestamp`).
+Right after seeding that still leaves room for a 6-block reorg; every block submitted adds one more.
 
 **Record the period start.** If the 17 headers do not contain the first block of the current period
 (height `tip - tip % 2016`), the owner must also call `recordPeriodStart(header)` with that block,

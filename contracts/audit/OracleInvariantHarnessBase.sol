@@ -35,6 +35,8 @@ pragma solidity 0.8.20;
  *     - anything with a tampered consensus field: rejected (PoW / linkage).
  *   Replays deeper than 6 must be accepted by the production facet: since ORC-007
  *   it reads the median-time window by height, not from the last 11 ring slots.
+ *   The exception is a replay that replaces one of the first 11 seeded blocks: its
+ *   median window reaches before the seed, so the facet must reject it (DOE-05).
  *   The pre-SCRUM-521 negative control keeps the old tolerance ("accept, or
  *   reject InvalidTimestamp" — its window reads stale slots for d >= 7).
  *   The harness then compares the oracle's reaction and resulting state with the
@@ -701,6 +703,9 @@ abstract contract OracleInvariantHarnessBase {
         if (firstNumber != W.firstHeight + s) return plan; // _findForkPoint height check
         uint256 newTip = parent + len;
         if (newTip <= tip) return plan; // not strictly longer
+        // DOE-05: the first replaced block needs 11 recorded ancestors, so it must be at least the 12th seeded.
+        uint256 seedStart = W.initTipHeight - W.firstHeight - (RING - 1);
+        if (_mtpWindowFixed() && s < seedStart + LibDoefinStorage.NUM_OF_TIMESTAMPS) return plan;
         plan.newTipIndex = newTip;
         plan.depth = tip - parent;
         plan.expect = plan.depth <= MTP_SAFE_DEPTH ? Expect.Accept : Expect.AcceptOrMtpReject;
@@ -791,6 +796,7 @@ abstract contract OracleInvariantHarnessBase {
             sel == Errors.BlockHeaderOracle_CannotFindForkPoint.selector ||
             sel == Errors.BlockHeaderOracle_PrevBlockHashMismatch.selector ||
             sel == Errors.BlockHeaderOracle_InvalidTimestamp.selector ||
+            sel == Errors.BlockHeaderOracle_MissingAncestorTimestamp.selector ||
             sel == Errors.BlockHeaderOracle_InvalidBlockHash.selector ||
             sel == Errors.BlockHeaderOracle_InvalidInitialHistoryLength.selector ||
             sel == Errors.BlockHeaderOracle_InvalidTargetNBits.selector ||
