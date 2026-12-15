@@ -75,6 +75,26 @@ non-zero `unit`, `pricePerToken <= unit`, not expired, not cancelled), and the f
 (the new fill must not overfill the order's remaining capacity). After the loop, the
 contract asserts `sum(makerFillAmounts) == takerFillAmount`.
 
+### Trading Cutoff
+
+An oracle-resolved market stops settling once the oracle has accepted the Bitcoin block that
+decides its outcome. The payout itself is written later (6 blocks after the target block), so
+without a cutoff orders could be filled against a known result.
+
+| Question type | Cutoff (first height at which settlement is refused) |
+|---|---|
+| Difficulty threshold / range | Last block of the 2016-block period before the target's: `target - target % 2016 - 1` |
+| Mining duration | End block: `startBlockHeight + blockCount` |
+| Condition with an external resolver | None on-chain |
+
+- Both `matchOrders` and `fillOrder` enforce it for every order (`TradingCutoffReached`).
+- The rule applies to settlement, not to matching. The Diamond cannot verify an off-chain matching
+  time, so orders matched before the cutoff but not settled by then are refused.
+- The cutoff follows the oracle's height, which lags Bitcoin. The matching service must stop
+  earlier, some blocks before the deciding block; the on-chain check is the backstop.
+- Markets created before this rule was deployed have no on-chain cutoff.
+- `getTradingCutoffBlock(conditionId)` returns the height, or 0 when there is none.
+
 ### Taker Price Checks
 
 - **Limit taker** — every leg must cross the taker's `pricePerToken` on its own, or the
@@ -241,7 +261,7 @@ After a successful `matchOrders` call, the taker's filled amount is incremented 
 Each `matchOrders` call is atomic — any failing leg reverts the whole transaction. Common
 reverts: `TradingIsPaused`, `UnauthorizedOperator`, `MismatchedInputLengths`,
 `InvalidOrderSignature`, `OrderCancelled`, `OrderOverfilled`, `InvalidMatch`, `ZeroAmount`,
-`FeeExceedsMaxRate`, `FeeExceedsProceeds`, `TakerPriceBreached`.
+`FeeExceedsMaxRate`, `FeeExceedsProceeds`, `TakerPriceBreached`, `TradingCutoffReached`.
 
 This settlement system gives reliable, atomic, and trustless execution of all three trade
 types while keeping order creation and matching off-chain.

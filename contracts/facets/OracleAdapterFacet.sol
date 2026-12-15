@@ -6,6 +6,7 @@ pragma solidity ^0.8.20;
 
 import {LibDoefinStorage} from "../libraries/LibDoefinStorage.sol";
 import {LibOracleAdapter} from "../libraries/LibOracleAdapter.sol";
+import {LibQuestionStorage} from "../libraries/LibQuestionStorage.sol";
 
 /**
  * @title OracleAdapterFacet
@@ -124,6 +125,19 @@ contract OracleAdapterFacet {
     function getTotalQuestionsResolved() external view returns (uint256) {
         LibDoefinStorage.AppStorage storage ds = LibDoefinStorage.appStorage();
         return ds.oracleAdapterStorage.totalQuestionsResolved;
+    }
+
+    /**
+     * @notice Bitcoin height from which a market no longer settles orders (DOE-13)
+     * @dev The block that decides the outcome: the last block of the difficulty period before the
+     *      target's, or the end block of a mining-duration question. Settlement reverts
+     *      TradingCutoffReached once the oracle's height reaches it.
+     * @param conditionId The market's condition
+     * @return The cutoff height; 0 when the condition has no on-chain cutoff (no block-keyed oracle
+     *         question, or created before the cutoff existed)
+     */
+    function getTradingCutoffBlock(bytes32 conditionId) external view returns (uint256) {
+        return LibQuestionStorage.questionStorage().records[conditionId].tradingCutoffBlock;
     }
 
     // ========================================

@@ -600,6 +600,38 @@
       "bytes": "320"
     }
   ],
+  "struct LibQuestionStorage.QuestionRecord": [
+    {
+      "field": "tradingCutoffBlock",
+      "slot": "0",
+      "offset": 0,
+      "type": "uint64",
+      "bytes": "8"
+    },
+    {
+      "field": "settlementBlock",
+      "slot": "0",
+      "offset": 8,
+      "type": "uint64",
+      "bytes": "8"
+    },
+    {
+      "field": "questionType",
+      "slot": "0",
+      "offset": 16,
+      "type": "enum LibDoefinStorage.QuestionType",
+      "bytes": "1"
+    }
+  ],
+  "struct LibQuestionStorage.QuestionStorage": [
+    {
+      "field": "records",
+      "slot": "0",
+      "offset": 0,
+      "type": "mapping(bytes32 => struct LibQuestionStorage.QuestionRecord)",
+      "bytes": "32"
+    }
+  ],
   "struct LibSettlementStorage.SettlementStorage": [
     {
       "field": "operator",

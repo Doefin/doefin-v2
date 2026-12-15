@@ -113,6 +113,11 @@ library Errors {
     /// @notice Thrown when condition is not active
     error ConditionNotActive();
 
+    /// @notice DOE-13 — thrown when an order is settled after the block that decides its market's outcome
+    /// @param conditionId The market's condition
+    /// @param cutoffBlock Bitcoin height from which the market no longer settles orders
+    error TradingCutoffReached(bytes32 conditionId, uint256 cutoffBlock);
+
     /// @notice CTF-005 — a condition must be cancelled before it can be voided
     error ConditionStillActive();
 

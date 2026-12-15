@@ -6,6 +6,7 @@ import {LibSettlementStorage} from "../libraries/LibSettlementStorage.sol";
 import {LibDoefinStorage} from "../libraries/LibDoefinStorage.sol";
 import {LibAdminConfigStorage} from "../libraries/LibAdminConfigStorage.sol";
 import {LibCTFCondition} from "../libraries/LibCTFCondition.sol";
+import {LibOracleAdapter} from "../libraries/LibOracleAdapter.sol";
 import {LibERC1155} from "../libraries/LibERC1155.sol";
 import {LibReentrancyGuard} from "../libraries/LibReentrancyGuard.sol";
 import {LibAccessControl} from "../libraries/LibAccessControl.sol";
@@ -90,7 +91,7 @@ contract SettlementFacet is ISettlement {
      *      never be a maker. One settlement per market order and a real expiry are off-chain rules.
      * @custom:reverts TradingIsPaused, UnauthorizedOperator, MismatchedInputLengths, FillAmountMismatch,
      *                 InvalidOrderSignature, OrderCancelled, OrderOverfilled, InvalidMatch, ZeroAmount,
-     *                 FeeExceedsMaxRate, FeeExceedsProceeds, TakerPriceBreached
+     *                 FeeExceedsMaxRate, FeeExceedsProceeds, TakerPriceBreached, TradingCutoffReached
      */
     function matchOrders(
         LibDoefinOrder.DoefinOrder calldata takerOrder,
@@ -289,7 +290,7 @@ contract SettlementFacet is ISettlement {
      * @param signatureType 0 = EOA, 1 = EIP-1271.
      * @param fillAmount Amount to fill.
      * @param fee Operator-supplied fee for this fill.
-     * @custom:reverts ZeroAmount, FeeExceedsMaxRate, FeeExceedsProceeds
+     * @custom:reverts ZeroAmount, FeeExceedsMaxRate, FeeExceedsProceeds, TradingCutoffReached
      */
     function fillOrder(
         LibDoefinOrder.DoefinOrder calldata order,
@@ -379,6 +380,11 @@ contract SettlementFacet is ISettlement {
      *      Unregistered positions used to skip the SCRUM-235 gate (complementary trades
      *      need no registry lookup), and nested / other-collateral positions were settled
      *      against the Diamond's own root holdings.
+     * @custom:security DOE-13 — an oracle-resolved market stops settling once the oracle holds the
+     *      header that decides its outcome. The payout is written only SETTLEMENT_DELAY blocks after
+     *      the target, which for a difficulty market can be a whole 2016-block period later, and
+     *      until then orders could be filled against a known result. See
+     *      {LibOracleAdapter.enforceTradingOpen} for the policy per question type.
      */
     function _validateOrder(
         LibSettlementStorage.SettlementStorage storage ss,
@@ -430,6 +436,8 @@ contract SettlementFacet is ISettlement {
         if (ds.conditionalTokens.payoutDenominator[conditionId] != 0) {
             revert Errors.ConditionAlreadyResolved();
         }
+        // DOE-13: … and its outcome must not be public yet.
+        LibOracleAdapter.enforceTradingOpen(conditionId);
     }
 
     /**

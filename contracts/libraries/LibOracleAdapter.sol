@@ -7,6 +7,7 @@ pragma solidity ^0.8.20;
 import {Errors} from "./Errors.sol";
 import {Events} from "./Events.sol";
 import {LibDoefinStorage} from "./LibDoefinStorage.sol";
+import {LibQuestionStorage} from "./LibQuestionStorage.sol";
 import {BlockHeaderUtils} from "./BlockHeaderUtils.sol";
 import {LibCTFCondition} from "./LibCTFCondition.sol";
 
@@ -36,6 +37,54 @@ library LibOracleAdapter {
         }
     }
 
+    /// @dev DOE-13 — record when the condition's outcome becomes public and where its question waits.
+    /// @param cutoffBlock Height whose header decides the outcome
+    /// @param settlementBlock Height at which the question resolves (> `cutoffBlock`)
+    function _recordQuestion(
+        bytes32 conditionId,
+        LibDoefinStorage.QuestionType questionType,
+        uint256 cutoffBlock,
+        uint256 settlementBlock
+    ) private {
+        if (settlementBlock > type(uint64).max) revert Errors.ValueOutOfRange();
+        LibQuestionStorage.questionStorage().records[conditionId] = LibQuestionStorage.QuestionRecord({
+            tradingCutoffBlock: uint64(cutoffBlock),
+            settlementBlock: uint64(settlementBlock),
+            questionType: questionType
+        });
+    }
+
+    /// @notice Height whose header decides the difficulty at `targetBlockHeight`: the last block of the
+    ///         2016-block period before the one that contains it.
+    /// @dev Bitcoin computes a period's difficulty from the previous period's first and last
+    ///      timestamps. Creation refuses a target whose period has begun (ORC-006), so the target's
+    ///      period index is at least 1 and the subtraction cannot underflow.
+    function _difficultyDecidingBlock(uint256 targetBlockHeight) private pure returns (uint256) {
+        return targetBlockHeight - (targetBlockHeight % BlockHeaderUtils.DIFFICULTY_ADJUSTMENT_INTERVAL) - 1;
+    }
+
+    /**
+     * @notice Reverts once the header that decides the condition's outcome has been accepted
+     * @dev DOE-13 trading cutoff. Policy, enforced for every order of `matchOrders` and `fillOrder`:
+     *        - DifficultyThreshold / DifficultyRange: the last block of the period before the target's;
+     *        - MiningDuration: the end block, `startBlockHeight + blockCount`;
+     *        - no cutoff for conditions without a question record (created with an external resolver,
+     *          or before this rule existed).
+     *      The cutoff applies to settlement, whenever the orders were agreed: the Diamond cannot
+     *      verify an off-chain matching time, so a match not settled by then is refused. It follows
+     *      the ORACLE's height, which lags Bitcoin. The operator must stop matching earlier, at a
+     *      margin before the deciding block; this check is the backstop.
+     * @param conditionId The condition the order trades
+     * @custom:reverts TradingCutoffReached if the oracle has reached the deciding block
+     */
+    function enforceTradingOpen(bytes32 conditionId) internal view {
+        uint256 cutoffBlock = LibQuestionStorage.questionStorage().records[conditionId].tradingCutoffBlock;
+        if (cutoffBlock == 0) return;
+        if (LibDoefinStorage.appStorage().blockHeaderOracleStorage.currentBlockHeight >= cutoffBlock) {
+            revert Errors.TradingCutoffReached(conditionId, cutoffBlock);
+        }
+    }
+
     /// @notice Create a DifficultyThreshold question
     /// @param questionId Unique question identifier
     /// @param conditionId Associated CTF condition ID
@@ -48,6 +97,12 @@ library LibOracleAdapter {
         uint256 settlementBlock = targetBlockHeight + LibDoefinStorage.SETTLEMENT_DELAY;
 
         _enforceSettlementCapacity(ds, settlementBlock);
+        _recordQuestion(
+            conditionId,
+            LibDoefinStorage.QuestionType.DifficultyThreshold,
+            _difficultyDecidingBlock(targetBlockHeight),
+            settlementBlock
+        );
 
         // Register question
         ds.oracleAdapterStorage.blockToThresholdQuestions[settlementBlock].push(
@@ -80,8 +135,15 @@ library LibOracleAdapter {
         // Apply settlement delay
         uint256 settlementBlock = targetBlockHeight + LibDoefinStorage.SETTLEMENT_DELAY;
 
-        // Register question
         _enforceSettlementCapacity(ds, settlementBlock);
+        _recordQuestion(
+            conditionId,
+            LibDoefinStorage.QuestionType.DifficultyRange,
+            _difficultyDecidingBlock(targetBlockHeight),
+            settlementBlock
+        );
+
+        // Register question
         ds.oracleAdapterStorage.blockToRangeQuestions[settlementBlock].push(
             LibDoefinStorage.DifficultyRangeQuestion({
                 questionId: questionId,
@@ -160,6 +222,7 @@ library LibOracleAdapter {
         uint256 settlementBlock = endBlockHeight + LibDoefinStorage.SETTLEMENT_DELAY;
 
         _enforceSettlementCapacity(ds, settlementBlock);
+        _recordQuestion(conditionId, LibDoefinStorage.QuestionType.MiningDuration, endBlockHeight, settlementBlock);
 
         // Register question
         ds.oracleAdapterStorage.blockToDurationQuestions[settlementBlock].push(

@@ -154,6 +154,10 @@ Isolated v3 settlement storage at `keccak256("doefin.settlement.storage")`. Hold
 operator address, the trading-paused flag, per-order filled amounts, and nonce
 bookkeeping. Follows the EIP-7201 namespaced-storage pattern.
 
+#### LibQuestionStorage
+EIP-7201 namespace `doefin.question.storage`. One slot per oracle-resolved condition: the trading
+cutoff block, the settlement block and the question type.
+
 ## Question Types & Data Structures
 
 ### 1. Difficulty Threshold Questions

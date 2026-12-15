@@ -63,6 +63,11 @@ interface IOracleAdapter {
     /// @return The total count of questions resolved
     function getTotalQuestionsResolved() external view returns (uint256);
 
+    /// @notice Get the Bitcoin height from which a market no longer settles orders
+    /// @param conditionId The market's condition
+    /// @return The cutoff height (0 = no on-chain cutoff)
+    function getTradingCutoffBlock(bytes32 conditionId) external view returns (uint256);
+
     // ========================================
     // VIEW FUNCTIONS - TIMESTAMP/BLOCK MAPPING
     // ========================================

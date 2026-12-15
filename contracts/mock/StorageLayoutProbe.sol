@@ -5,6 +5,7 @@ import {LibDoefinStorage} from "../libraries/LibDoefinStorage.sol";
 import {LibSettlementStorage} from "../libraries/LibSettlementStorage.sol";
 import {LibAdminConfigStorage} from "../libraries/LibAdminConfigStorage.sol";
 import {LibAccessControlStorage} from "../libraries/LibAccessControlStorage.sol";
+import {LibQuestionStorage} from "../libraries/LibQuestionStorage.sol";
 
 /**
  * @title StorageLayoutProbe
@@ -28,6 +29,7 @@ contract StorageLayoutProbe {
     LibSettlementStorage.SettlementStorage internal settlementStorage;
     LibAdminConfigStorage.AdminConfigStorage internal adminConfigStorage;
     LibAccessControlStorage.AccessControlStorage internal accessControlStorage;
+    LibQuestionStorage.QuestionStorage internal questionStorage;
 
     function appStorageSlot() external pure returns (bytes32) {
         return LibDoefinStorage.STORAGE_POSITION;
@@ -43,5 +45,9 @@ contract StorageLayoutProbe {
 
     function accessControlStorageSlot() external pure returns (bytes32) {
         return LibAccessControlStorage.STORAGE_POSITION;
+    }
+
+    function questionStorageSlot() external pure returns (bytes32) {
+        return LibQuestionStorage.STORAGE_POSITION;
     }
 }

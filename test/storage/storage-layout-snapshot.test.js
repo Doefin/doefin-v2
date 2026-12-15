@@ -31,6 +31,7 @@ const TRACKED_STRUCT_PREFIXES = [
   "struct LibSettlementStorage.",
   "struct LibAdminConfigStorage.",
   "struct LibAccessControlStorage.",
+  "struct LibQuestionStorage.",
 ];
 
 // EIP-7201 namespaces (SCRUM-229). Slot derivation:
@@ -42,6 +43,7 @@ const ERC7201_NAMESPACES = [
   { id: "doefin.settlement.storage", getter: "settlementStorageSlot" },
   { id: "doefin.admin-config.storage", getter: "adminConfigStorageSlot" },
   { id: "doefin.access-control.storage", getter: "accessControlStorageSlot" },
+  { id: "doefin.question.storage", getter: "questionStorageSlot" },
 ];
 
 // Single-slot flags keep a plain keccak256 slot — not growable namespaces.
