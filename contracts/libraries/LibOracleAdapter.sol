@@ -254,6 +254,55 @@ library LibOracleAdapter {
     }
 
     // ========================================
+    // QUESTION REMOVAL
+    // ========================================
+
+    /**
+     * @notice Take the question of a condition the owner has just voided out of its settlement queue
+     * @dev DOE-09: a voided question stayed queued until its settlement block and held one of the
+     *      MAX_QUESTIONS_PER_SETTLEMENT_BLOCK places there. It counts as resolved, exactly as when
+     *      settlement skips it, so created == resolved + pending still holds (INV-ORC-4).
+     * @dev The queue is found through the condition's question record. A condition without one (no
+     *      oracle question, or created before the record existed) is left alone: its question, if
+     *      any, is skipped at settlement as before.
+     * @param conditionId The voided condition
+     */
+    function removeVoidedQuestion(bytes32 conditionId) internal {
+        LibQuestionStorage.QuestionRecord memory record = LibQuestionStorage.questionStorage().records[conditionId];
+        if (record.settlementBlock == 0) return;
+
+        LibDoefinStorage.OracleAdapterStorage storage oas = LibDoefinStorage.appStorage().oracleAdapterStorage;
+        if (record.questionType == LibDoefinStorage.QuestionType.DifficultyThreshold) {
+            LibDoefinStorage.DifficultyThresholdQuestion[] storage queue = oas.blockToThresholdQuestions[record.settlementBlock];
+            for (uint256 i = 0; i < queue.length; ++i) {
+                if (queue[i].conditionId != conditionId) continue;
+                if (i != queue.length - 1) queue[i] = queue[queue.length - 1];
+                queue.pop();
+                oas.totalQuestionsResolved++;
+                return;
+            }
+        } else if (record.questionType == LibDoefinStorage.QuestionType.DifficultyRange) {
+            LibDoefinStorage.DifficultyRangeQuestion[] storage queue = oas.blockToRangeQuestions[record.settlementBlock];
+            for (uint256 i = 0; i < queue.length; ++i) {
+                if (queue[i].conditionId != conditionId) continue;
+                if (i != queue.length - 1) queue[i] = queue[queue.length - 1];
+                queue.pop();
+                oas.totalQuestionsResolved++;
+                return;
+            }
+        } else {
+            LibDoefinStorage.MiningDurationQuestion[] storage queue = oas.blockToDurationQuestions[record.settlementBlock];
+            for (uint256 i = 0; i < queue.length; ++i) {
+                if (queue[i].conditionId != conditionId) continue;
+                if (i != queue.length - 1) queue[i] = queue[queue.length - 1];
+                queue.pop();
+                oas.totalQuestionsResolved++;
+                return;
+            }
+        }
+    }
+
+    // ========================================
     // MAIN ENTRY POINT
     // ========================================
 

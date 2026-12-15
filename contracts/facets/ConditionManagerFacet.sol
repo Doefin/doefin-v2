@@ -243,8 +243,9 @@ contract ConditionManagerFacet is IConditionManager {
      * @notice Resolve a cancelled, unresolved condition as void: every outcome pays an equal share,
      *         so holders recover their collateral (a full set redeems to its full amount).
      * @dev CTF-005 — owner (Safe) only, and only after `cancelCondition`, so a live market cannot be
-     *      voided in one step. A pending oracle question for the condition is skipped when its
-     *      settlement block arrives (LibOracleAdapter), so voiding cannot freeze the oracle.
+     *      voided in one step. The condition's pending oracle question leaves its settlement queue
+     *      (DOE-09); one created before question records existed is skipped when its settlement
+     *      block arrives instead (LibOracleAdapter). Either way voiding cannot freeze the oracle.
      * @param conditionId The condition to void
      * @custom:emits ConditionVoided, ConditionResolution
      * @custom:reverts ConditionDoesNotExist, ConditionStillActive, ConditionAlreadyResolved
@@ -255,6 +256,7 @@ contract ConditionManagerFacet is IConditionManager {
         if (cond.creator == address(0)) revert Errors.ConditionDoesNotExist();
         if (cond.active) revert Errors.ConditionStillActive();
         LibCTFCondition._voidPayouts(conditionId, cond.oracle, cond.questionId);
+        LibOracleAdapter.removeVoidedQuestion(conditionId);
         emit Events.ConditionVoided(conditionId, msg.sender);
     }
 }
