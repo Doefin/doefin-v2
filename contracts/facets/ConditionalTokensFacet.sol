@@ -36,16 +36,28 @@ contract ConditionalTokensFacet is IConditionalTokens {
      * @param oracle The address authorized to resolve this condition
      * @param questionId Unique identifier for the question being asked
      * @param outcomeSlotCount Number of possible outcomes (must be >= 2)
-     * @custom:emits ConditionPreparation with condition details
+     * @custom:emits ConditionPreparation and ConditionCreated (empty metadata URI)
      * @custom:reverts NotContractOwner if caller is not contract owner
      * @custom:security Owner-only access prevents spam conditions
      * @custom:note Condition must be resolved by the specified oracle to enable redemptions
+     * @custom:note DOE-04 — writes the same managed record as ConditionManagerFacet.createCondition,
+     *      so orders on the condition settle and it can be cancelled and voided.
      */
     function prepareCondition(address oracle, bytes32 questionId, uint8 outcomeSlotCount) external override {
         LibDiamond.enforceIsContractOwner();
         bytes32 conditionId = LibCTFCondition.prepareCondition(oracle, questionId, outcomeSlotCount);
 
+        LibDoefinStorage.appStorage().conditionalTokens.conditions[conditionId] = LibDoefinStorage.Condition({
+            oracle: oracle,
+            questionId: questionId,
+            outcomeSlotCount: outcomeSlotCount,
+            metadataURI: "",
+            active: true,
+            creator: msg.sender
+        });
+
         emit Events.ConditionPreparation(conditionId, oracle, questionId, outcomeSlotCount);
+        emit Events.ConditionCreated(conditionId, oracle, questionId, outcomeSlotCount, "", msg.sender);
     }
 
     /**
@@ -69,7 +81,7 @@ contract ConditionalTokensFacet is IConditionalTokens {
         }
 
         // CTF-006: a cancelled managed condition is settled by the owner (voidCondition), not by
-        // its resolver. Conditions prepared without metadata (creator == 0) are unaffected.
+        // its resolver. A condition with no record (creator == 0: prepared before DOE-04) is unaffected.
         if (payouts.length > 0 && payouts.length <= type(uint8).max) {
             bytes32 conditionId = LibCTHelpers.getConditionId(msg.sender, questionId, uint8(payouts.length));
             LibDoefinStorage.Condition storage cond = LibDoefinStorage.appStorage().conditionalTokens.conditions[conditionId];
