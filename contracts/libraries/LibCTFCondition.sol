@@ -64,17 +64,15 @@ library LibCTFCondition {
                 // CTF-004: once the condition has resolved, turning a full set back into
                 // collateral is a redemption — charge the same resolution fee, or winners
                 // bypass it by pairing their tokens with (worthless) losing ones.
-                uint256 fee = LibDoefinStorage.appStorage().conditionalTokens.payoutDenominator[conditionId] != 0
-                    ? (amount * resolutionFeeBps(conditionId)) / LibConstants.BPS_DENOMINATOR
-                    : 0;
+                uint256 fee = _resolutionFee(conditionId, amount);
                 if (fee > 0) {
                     LibAdminConfigStorage.adminConfigStorage().accruedFees[collateralToken] += fee;
                     emit Events.FeeAccrued(collateralToken, fee, LibConstants.FEE_KIND_RESOLUTION);
                 }
                 IERC20(collateralToken).safeTransfer(sender, amount - fee);
             } else {
-                uint256 parentPosId = LibCTHelpers.getPositionId(collateralToken, parentCollectionId);
-                LibERC1155._mint(sender, parentPosId, amount, "");
+                // DOE-06: the same fee applies when the full set returns to a parent position.
+                _payToParentPosition(sender, collateralToken, parentCollectionId, conditionId, amount);
             }
         } else {
             uint256 mergedSet = fullIndexSet ^ freeIndexSet;
@@ -350,6 +348,88 @@ library LibCTFCondition {
         if (snap.set) return snap.bps;
         if (LibDoefinStorage.appStorage().conditionalTokens.payoutDenominator[conditionId] != 0) return 0;
         return acs.resolutionFeeBps;
+    }
+
+    /// @dev Resolution fee on `amount` of gross payout from `conditionId`; 0 while it is unresolved.
+    function _resolutionFee(bytes32 conditionId, uint256 amount) internal view returns (uint256) {
+        if (LibDoefinStorage.appStorage().conditionalTokens.payoutDenominator[conditionId] == 0) return 0;
+        return (amount * resolutionFeeBps(conditionId)) / LibConstants.BPS_DENOMINATOR;
+    }
+
+    /**
+     * @notice Pay a gross payout of `conditionId` into its parent position, less the resolution fee.
+     * @dev DOE-06 — the fee is booked in units of the parent position, never in collateral: the
+     *      parent may still lose, and its collateral is owed to whoever holds the winning side.
+     *      Booking collateral here would leave the Diamond owing more than it holds.
+     *      User units plus booked units equal `amount`, so the backing of the parent is unchanged.
+     * @param recipient Receives the net parent position
+     * @param amount Gross payout, in units of the parent position
+     * @return parentPosId The parent position id
+     * @return net Units minted to `recipient`
+     */
+    function _payToParentPosition(
+        address recipient,
+        address collateralToken,
+        bytes32 parentCollectionId,
+        bytes32 conditionId,
+        uint256 amount
+    ) internal returns (uint256 parentPosId, uint256 net) {
+        parentPosId = LibCTHelpers.getPositionId(collateralToken, parentCollectionId);
+        uint256 fee = _resolutionFee(conditionId, amount);
+        net = amount - fee;
+        // Booked before the mint: the mint calls the recipient when it is a contract.
+        if (fee > 0) {
+            LibAdminConfigStorage.adminConfigStorage().accruedPositionFees[parentPosId] += fee;
+            emit Events.PositionFeeAccrued(collateralToken, parentPosId, conditionId, fee);
+        }
+        LibERC1155._mint(recipient, parentPosId, net, "");
+    }
+
+    /**
+     * @notice Convert the fee booked in one position once its condition has resolved.
+     * @dev DOE-06 — a root position pays into the collateral fee bank; a nested one moves to its own
+     *      parent. No further fee is charged: the units already belong to the protocol. No external call.
+     * @return payout Units credited (0 if the position lost)
+     * @custom:reverts ConditionNotResolved, InvalidIndexSet, ZeroAmount
+     */
+    function _collectPositionFees(
+        address collateralToken,
+        bytes32 parentCollectionId,
+        bytes32 conditionId,
+        uint256 indexSet
+    ) internal returns (uint256 payout) {
+        LibDoefinStorage.AppStorage storage ds = LibDoefinStorage.appStorage();
+        uint256 den = ds.conditionalTokens.payoutDenominator[conditionId];
+        if (den == 0) revert Errors.ConditionNotResolved();
+
+        uint256[] storage numerators = ds.conditionalTokens.payoutNumerators[conditionId];
+        uint256 slots = numerators.length;
+        if (indexSet == 0 || indexSet >= (uint256(1) << slots) - 1) revert Errors.InvalidIndexSet();
+
+        LibAdminConfigStorage.AdminConfigStorage storage acs = LibAdminConfigStorage.adminConfigStorage();
+        uint256 positionId = _getPositionId(collateralToken, parentCollectionId, conditionId, indexSet);
+        uint256 amount = acs.accruedPositionFees[positionId];
+        if (amount == 0) revert Errors.ZeroAmount();
+        acs.accruedPositionFees[positionId] = 0;
+
+        uint256 numerator;
+        for (uint256 i = 0; i < slots;) {
+            if ((indexSet & (uint256(1) << i)) != 0) numerator += numerators[i];
+            unchecked { ++i; }
+        }
+        payout = (amount * numerator) / den;
+
+        if (payout > 0) {
+            if (parentCollectionId == bytes32(0)) {
+                acs.accruedFees[collateralToken] += payout;
+                emit Events.FeeAccrued(collateralToken, payout, LibConstants.FEE_KIND_RESOLUTION);
+            } else {
+                uint256 parentPosId = LibCTHelpers.getPositionId(collateralToken, parentCollectionId);
+                acs.accruedPositionFees[parentPosId] += payout;
+                emit Events.PositionFeeAccrued(collateralToken, parentPosId, conditionId, payout);
+            }
+        }
+        emit Events.PositionFeeCollected(collateralToken, positionId, conditionId, amount, payout);
     }
 
     /// @dev Capture the live resolution fee for `conditionId` (CTF-007).

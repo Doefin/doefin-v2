@@ -71,6 +71,13 @@
       "offset": 0,
       "type": "mapping(bytes32 => struct LibAdminConfigStorage.ResolutionFeeSnapshot)",
       "bytes": "32"
+    },
+    {
+      "field": "accruedPositionFees",
+      "slot": "7",
+      "offset": 0,
+      "type": "mapping(uint256 => uint256)",
+      "bytes": "32"
     }
   ],
   "struct LibAdminConfigStorage.ResolutionFeeSnapshot": [

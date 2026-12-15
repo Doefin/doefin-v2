@@ -159,7 +159,8 @@ contract ConditionalTokensFacet is IConditionalTokens {
      * @param indexSets Array of outcome index sets representing positions to redeem
      * @custom:emits PayoutRedemption with redemption details
      * @custom:emits PayoutRedemptionFeePaid if resolution fee applied
-     * @custom:emits PayoutRedeemedToParentPosition for parent collection redemptions
+     * @custom:emits PayoutRedeemedToParentPosition (net of the fee) for parent collection redemptions
+     * @custom:emits PositionFeeAccrued if a resolution fee applied to a parent collection redemption
      * @custom:reverts ConditionNotResolved if condition hasn't been resolved
      * @custom:reverts ConditionNotPrepared if condition was never prepared
      * @custom:reverts InvalidIndexSet if index set is invalid
@@ -215,13 +216,39 @@ contract ConditionalTokensFacet is IConditionalTokens {
             if (parentCollectionId == bytes32(0)) {
                 _handlePayoutTransfer(collateralToken, msg.sender, totalPayout, LibCTFCondition.resolutionFeeBps(conditionId));
             } else {
-                uint256 parentPosId = LibCTHelpers.getPositionId(collateralToken, parentCollectionId);
-                LibERC1155._mint(msg.sender, parentPosId, totalPayout, "");
-                emit Events.PayoutRedeemedToParentPosition(msg.sender, collateralToken, parentCollectionId, conditionId, parentPosId, totalPayout);
+                (uint256 parentPosId, uint256 net) =
+                    LibCTFCondition._payToParentPosition(msg.sender, collateralToken, parentCollectionId, conditionId, totalPayout);
+                emit Events.PayoutRedeemedToParentPosition(msg.sender, collateralToken, parentCollectionId, conditionId, parentPosId, net);
             }
         }
 
         emit Events.PayoutRedemption(msg.sender, collateralToken, parentCollectionId, conditionId, indexSets, totalPayout);
+    }
+
+    /**
+     * @notice Converts the resolution fee booked in a position once that position's condition resolves.
+     * @dev DOE-06 — callable by anyone: it only moves value inside the fee bank, to the collateral
+     *      balance swept by AdminConfigFacet.withdrawFees (root) or to the parent position (nested).
+     * @param collateralToken The collateral token behind the position
+     * @param parentCollectionId The parent collection of the position (0x0 for a root position)
+     * @param conditionId The resolved condition of the position
+     * @param indexSet The outcome index set of the position
+     * @return payout Units credited (0 if the position lost)
+     * @custom:emits PositionFeeCollected; FeeAccrued (root) or PositionFeeAccrued (nested) if it paid
+     * @custom:reverts ConditionNotResolved, InvalidIndexSet, ZeroAmount
+     */
+    function collectPositionFees(
+        address collateralToken,
+        bytes32 parentCollectionId,
+        bytes32 conditionId,
+        uint256 indexSet
+    ) external override returns (uint256 payout) {
+        return LibCTFCondition._collectPositionFees(collateralToken, parentCollectionId, conditionId, indexSet);
+    }
+
+    /// @notice Resolution fees booked in `positionId`, in units of that position (DOE-06).
+    function getAccruedPositionFees(uint256 positionId) external view override returns (uint256) {
+        return LibAdminConfigStorage.adminConfigStorage().accruedPositionFees[positionId];
     }
 
     /**

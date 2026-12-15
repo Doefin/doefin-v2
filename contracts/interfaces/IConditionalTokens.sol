@@ -36,6 +36,15 @@ interface IConditionalTokens {
         uint256[] calldata indexSets
     ) external;
 
+    function collectPositionFees(
+        address collateralToken,
+        bytes32 parentCollectionId,
+        bytes32 conditionId,
+        uint256 indexSet
+    ) external returns (uint256 payout);
+
+    function getAccruedPositionFees(uint256 positionId) external view returns (uint256);
+
     function getPositionId(address collateralToken, bytes32 collectionId) external view returns (uint256);
 
     function getPayoutNumerators(bytes32 conditionId) external view returns (uint256[] memory);

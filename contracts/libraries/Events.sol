@@ -178,7 +178,7 @@ library Events {
     /// @param parentCollectionId Parent collection identifier
     /// @param conditionId Condition identifier
     /// @param parentPositionId Parent position ID
-    /// @param payoutAmount Amount paid out to parent position
+    /// @param payoutAmount Units of the parent position the redeemer received, after the resolution fee
     event PayoutRedeemedToParentPosition(
         address indexed redeemer,
         address collateralToken,
@@ -420,4 +420,27 @@ library Events {
     ///                    time of the sweep)
     /// @param amount The amount transferred out of the Diamond
     event FeesWithdrawn(address indexed token, address indexed feeReceiver, uint256 amount);
+
+    /// @notice Emitted when a resolution fee is taken in a parent position (DOE-06).
+    /// @dev Not collateral: `FeeAccrued` is emitted only when the fee becomes collateral, so summing
+    ///      `FeeAccrued` still reproduces the fee bank.
+    /// @param collateralToken The collateral token behind the position
+    /// @param positionId The parent position the fee is denominated in
+    /// @param conditionId The resolved condition the fee was charged for
+    /// @param amount Units of `positionId` booked
+    event PositionFeeAccrued(address indexed collateralToken, uint256 indexed positionId, bytes32 indexed conditionId, uint256 amount);
+
+    /// @notice Emitted when a position fee is converted after its condition resolved (DOE-06).
+    /// @param collateralToken The collateral token behind the position
+    /// @param positionId The position whose booked fee was converted
+    /// @param conditionId The resolved condition used for the conversion
+    /// @param amount Units of `positionId` cleared
+    /// @param payout Units credited: collateral at the root, otherwise the next parent position
+    event PositionFeeCollected(
+        address indexed collateralToken,
+        uint256 indexed positionId,
+        bytes32 indexed conditionId,
+        uint256 amount,
+        uint256 payout
+    );
 }

@@ -283,7 +283,19 @@ Trading fees follow the operator-supplied Polymarket V2 pattern:
   `AdminConfigFacet.setFeeReceiver`). The operator is the authorized `msg.sender` for
   settlement but never receives fees.
 - A separate `resolutionFeeBps` redemption fee, charged in `ConditionalTokensFacet` when
-  winning positions are redeemed, is distinct from trading fees.
+  winning positions are redeemed, is distinct from trading fees. It is also charged when a full
+  set of a resolved condition is merged.
+- **Nested positions (DOE-06).** Redeeming or merging a resolved condition inside a parent position
+  pays out in that parent position, and so does the fee: the user receives the net amount and the fee
+  is booked in `accruedPositionFees[parentPositionId]`. It is not collateral, because the parent can
+  still lose. Once the parent's condition resolves, anyone can call
+  `ConditionalTokensFacet.collectPositionFees(collateralToken, parentCollectionId, conditionId, indexSet)`:
+  - a root position pays its value into `accruedFees[token]`, which `withdrawFees` sweeps;
+  - a nested position moves its value to the next parent, to be collected when that one resolves;
+  - a losing position is worth nothing and its claim is cleared.
+
+  Call it before `withdrawFees`, which only sees collateral. `getAccruedPositionFees(positionId)`
+  returns what is still booked. A position that depends on two conditions pays each condition's fee once.
 
 ## Access Control & Security
 

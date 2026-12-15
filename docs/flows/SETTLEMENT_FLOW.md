@@ -242,7 +242,8 @@ There is no global trading-fee rate in storage, no maker/taker fee split, and no
 
 A separate `resolutionFeeBps` redemption fee is charged in `ConditionalTokensFacet` when
 winning positions are redeemed via `redeemPositions()`. It is configured in
-`AdminConfigStorage` and is unrelated to the per-trade settlement fees described above.
+`AdminConfigStorage` and is unrelated to the per-trade settlement fees described above. For nested
+positions, see "Fee Model" in [ARCHITECTURE.md](../ARCHITECTURE.md#fee-model).
 
 ## State Management
 
