@@ -189,7 +189,7 @@ library BlockHeaderUtils {
         uint256 coefficient = uint256(blockHeader.nBits & 0xffffff);
 
         if (exponent <= 3) {
-            return coefficient >> (8 * (3 - exponent)); //coefficient * 2 ^ (8 * (3 - exponent))
+            return coefficient >> (8 * (3 - exponent)); //coefficient / 2 ^ (8 * (3 - exponent)), rounded down
         } else {
             return coefficient << (8 * (exponent - 3)); //coefficient * 2 ^ (8 * (exponent - 3))
         }
