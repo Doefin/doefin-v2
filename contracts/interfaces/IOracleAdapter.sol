@@ -77,9 +77,9 @@ interface IOracleAdapter {
     /// @return The timestamp of the block (0 if not found)
     function getBlockTimestamp(uint256 blockHeight) external view returns (uint256);
 
-    /// @notice Get the block height closest to a given timestamp
-    /// @param timestamp The timestamp to query
-    /// @return The block height (0 if not found)
+    /// @notice Get the block whose header carries exactly this timestamp (no nearest-block search)
+    /// @param timestamp The header timestamp to look up
+    /// @return The block height (0 if no recorded header has this timestamp)
     function getTimestampBlock(uint256 timestamp) external view returns (uint256);
 
     /// @notice Get the timestamp bucket for a given timestamp

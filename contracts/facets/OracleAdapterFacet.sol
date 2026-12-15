@@ -161,15 +161,14 @@ contract OracleAdapterFacet {
     }
 
     /**
-     * @notice Retrieves the Bitcoin block height closest to a given timestamp
-     * @dev Returns the block height that was mined nearest to the specified time
-     * @dev Essential for converting time-based questions to block-based resolution
-     * @param timestamp The Unix timestamp to query for corresponding block height
-     * @return The Bitcoin block height (0 if timestamp not found in records)
+     * @notice Retrieves the Bitcoin block whose header carries exactly this timestamp
+     * @dev DOE-10: an exact match, not a nearest-block search. Any second that is not the timestamp
+     *      of a recorded header returns 0, even when a block was mined moments earlier or later.
+     * @dev Bitcoin allows two blocks to share a timestamp; the one the oracle applied last is returned.
+     *      An entry written by a block that a reorg later replaced is not cleared.
+     * @param timestamp The header timestamp (Unix seconds) to look up
+     * @return The Bitcoin block height, or 0 if no recorded header has this timestamp
      * @custom:view Read-only access to timestamp to block height mapping storage
-     * @custom:bitcoin Maps timestamps to their closest Bitcoin block heights
-     * @custom:conversion Essential for time-to-block conversion for oracle adapter operations
-     * @custom:oracle Enables timestamp-based question resolution using block data
      */
     function getTimestampBlock(uint256 timestamp) external view returns (uint256) {
         LibDoefinStorage.AppStorage storage ds = LibDoefinStorage.appStorage();
