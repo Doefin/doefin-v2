@@ -184,7 +184,7 @@ contract DoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
     ///      work of the stored blocks above `f`
     /// @custom:reverts BlockHeaderOracle_PrevBlockHashMismatch, BlockHeaderOracle_InvalidTimestamp,
     ///      BlockHeaderOracle_TimestampTooNew, BlockHeaderOracle_UnexpectedDifficulty,
-    ///      BlockHeaderOracle_PeriodStartMissing,
+    ///      BlockHeaderOracle_PeriodStartMissing, BlockHeaderOracle_MissingAncestorTimestamp,
     ///      BlockHeaderOracle_InvalidTargetNBits or BlockHeaderOracle_InvalidBlockHash from
     ///      `_verifyBlockHeader` on any header of the batch
     function submitBatchBlocks(LibDoefinStorage.BlockHeader[] calldata newBlockHeaders) external {
@@ -232,15 +232,23 @@ contract DoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
      *      and rewritten on a reorg replay — instead of the last 11 ring slots. After a rewind of
      *      depth >= 7 those slots wrapped into the orphaned branch, so the median was taken over the
      *      wrong blocks and a canonical replacement chain could be rejected.
+     * @dev DOE-05: all 11 timestamps must be recorded. A height before the seed read as zero and
+     *      pulled the median down, so a replay over the first seeded blocks could accept a timestamp
+     *      Bitcoin rejects. A replacement branch can therefore start at the 12th seeded block at the
+     *      earliest; seed the oracle behind Bitcoin's tip so that no realistic reorg reaches that far.
+     * @custom:reverts BlockHeaderOracle_MissingAncestorTimestamp if one of the 11 is not recorded
      */
     function _medianTimePast(uint256 height) internal view returns (uint256) {
         LibDoefinStorage.AppStorage storage ds = LibDoefinStorage.appStorage();
+        if (height < LibDoefinStorage.NUM_OF_TIMESTAMPS) revert Errors.BlockHeaderOracle_MissingAncestorTimestamp(0);
         // Solidity zero-initializes fixed-size memory arrays; the loop below fills every
         // slot deterministically before `BlockHeaderUtils.median` reads any element.
         // slither-disable-next-line uninitialized-local
         uint256[11] memory timestamps;
-        for (uint256 i = 0; i < 11 && i < height; ++i) {
-            timestamps[i] = ds.oracleAdapterStorage.blockHeightToTimestamp[height - 1 - i];
+        for (uint256 i = 0; i < 11; ++i) {
+            uint256 timestamp = ds.oracleAdapterStorage.blockHeightToTimestamp[height - 1 - i];
+            if (timestamp == 0) revert Errors.BlockHeaderOracle_MissingAncestorTimestamp(height - 1 - i);
+            timestamps[i] = timestamp;
         }
         return BlockHeaderUtils.median(timestamps);
     }

@@ -55,7 +55,8 @@ interface IDoefinBlockHeaderOracle {
     function submitBatchBlocks(LibDoefinStorage.BlockHeader[] calldata newBlockHeaders) external;
 
     /**
-     * @notice Get the median timestamp from the sorted timestamp list
+     * @notice Median timestamp of the latest 11 blocks (Bitcoin's median-time-past for the next block)
+     * @dev Reverts BlockHeaderOracle_MissingAncestorTimestamp before the oracle is initialized
      * @return the median block timestamp
      */
     function medianBlockTime() external view returns (uint256);

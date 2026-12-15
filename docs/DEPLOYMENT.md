@@ -132,6 +132,10 @@ npx hardhat run scripts/admin-scripts/initializeOracle.js --network NETWORK_NAME
 - Starting block height
 - The first block header of the current 2016-block difficulty period, unless it is one of the 17
 
+**Seed behind Bitcoin's tip.** Choose 17 headers that end at least 6 blocks below the current tip and
+submit the rest as normal. The oracle has no timestamps for the blocks before the seed, so it refuses a
+reorg that replaces one of the first 11 seeded blocks (`BlockHeaderOracle_MissingAncestorTimestamp`).
+
 **Record the period start.** If the 17 headers do not contain the first block of the current period
 (height `tip - tip % 2016`), the owner must also call `recordPeriodStart(header)` with that block,
 with `blockNumber` set to its height. Bitcoin's retarget rule needs its timestamp, and the oracle

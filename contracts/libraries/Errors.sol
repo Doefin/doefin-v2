@@ -242,6 +242,10 @@ library Errors {
     /// @param height Height of the missing period start (supply it with recordPeriodStart)
     error BlockHeaderOracle_PeriodStartMissing(uint256 height);
 
+    /// @notice Thrown when a median-time-past needs a block the oracle never recorded (before its seed)
+    /// @param height Height of the block whose timestamp is missing
+    error BlockHeaderOracle_MissingAncestorTimestamp(uint256 height);
+
     /// @notice Thrown when a supplied period start is not a 2016-block boundary at or below the tip
     error BlockHeaderOracle_InvalidPeriodStart();
 
