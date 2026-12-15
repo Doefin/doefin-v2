@@ -184,8 +184,9 @@ collateral balance, so the same balance now plays two roles. The accumulator
   is part of `outstandingPairs[t]`, not of `accruedFees[t]`: units held by users plus units booked
   equal the units converted. It reaches `accruedFees[t]` only through
   `ConditionalTokensFacet.collectPositionFees`, after the position's condition resolves, at the
-  position's payout rounded down. Adding it to `accruedFees[t]` at conversion would count the same
-  collateral twice. Covered by `test/audit/DOE-06-nested-resolution-fee.test.js`; the fuzz harness
+  position's payout rounded down. Anyone may collect a root position; a nested one is owner-only,
+  because a caller can compute a false parent that leads to the same position. Adding it to
+  `accruedFees[t]` at conversion would count the same collateral twice. Covered by `test/audit/DOE-06-nested-resolution-fee.test.js`; the fuzz harness
   only redeems and merges root positions, so it does not reach this path.
 - **Fuzz encoding:** global property — for every collateral token `t` configured via
   `AdminConfigFacet.addCollateralToken`,

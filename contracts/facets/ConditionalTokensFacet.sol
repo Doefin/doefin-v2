@@ -227,15 +227,19 @@ contract ConditionalTokensFacet is IConditionalTokens {
 
     /**
      * @notice Converts the resolution fee booked in a position once that position's condition resolves.
-     * @dev DOE-06 — callable by anyone: it only moves value inside the fee bank, to the collateral
-     *      balance swept by AdminConfigFacet.withdrawFees (root) or to the parent position (nested).
+     * @dev DOE-06 — it only moves value inside the fee bank, to the collateral balance swept by
+     *      AdminConfigFacet.withdrawFees (root) or to the parent position (nested).
+     * @dev Anyone may collect a root position. A nested one is owner-only, because collection ids are
+     *      points that add up: for any resolved condition a caller can compute a parent that leads to
+     *      the same position, and naming a losing outcome there would erase the claim. With no parent
+     *      the condition and index set are fixed by the hash, so a root position has only one route.
      * @param collateralToken The collateral token behind the position
      * @param parentCollectionId The parent collection of the position (0x0 for a root position)
      * @param conditionId The resolved condition of the position
      * @param indexSet The outcome index set of the position
      * @return payout Units credited (0 if the position lost)
      * @custom:emits PositionFeeCollected; FeeAccrued (root) or PositionFeeAccrued (nested) if it paid
-     * @custom:reverts ConditionNotResolved, InvalidIndexSet, ZeroAmount
+     * @custom:reverts NotContractOwner (nested), ConditionNotResolved, InvalidIndexSet, ZeroAmount
      */
     function collectPositionFees(
         address collateralToken,
@@ -243,6 +247,7 @@ contract ConditionalTokensFacet is IConditionalTokens {
         bytes32 conditionId,
         uint256 indexSet
     ) external override returns (uint256 payout) {
+        if (parentCollectionId != bytes32(0)) LibDiamond.enforceIsContractOwner();
         return LibCTFCondition._collectPositionFees(collateralToken, parentCollectionId, conditionId, indexSet);
     }
 

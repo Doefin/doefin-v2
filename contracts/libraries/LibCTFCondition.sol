@@ -389,6 +389,7 @@ library LibCTFCondition {
      * @notice Convert the fee booked in one position once its condition has resolved.
      * @dev DOE-06 — a root position pays into the collateral fee bank; a nested one moves to its own
      *      parent. No further fee is charged: the units already belong to the protocol. No external call.
+     *      The caller must be trusted when `parentCollectionId` is not zero: see collectPositionFees.
      * @return payout Units credited (0 if the position lost)
      * @custom:reverts ConditionNotResolved, InvalidIndexSet, ZeroAmount
      */

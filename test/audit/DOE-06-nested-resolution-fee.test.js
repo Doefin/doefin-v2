@@ -20,6 +20,31 @@ const FEE = AMOUNT.mul(BPS).div(10_000);
 const NET = AMOUNT.sub(FEE);
 let counter = 0;
 
+// Collection ids are alt_bn128 points (x, with bit 254 as the parity of y), so anyone can compute a
+// parent that makes a chosen condition lead to a chosen collection: parent = target - outcome.
+const FIELD = 21888242871839275222246405745257275088696311157297823662689037894645226208583n;
+const mod = (a) => ((a % FIELD) + FIELD) % FIELD;
+function pow(base, e) {
+  let r = 1n;
+  for (let b = mod(base); e > 0n; e >>= 1n, b = mod(b * b)) if (e & 1n) r = mod(r * b);
+  return r;
+}
+function decodePoint(id) {
+  const odd = (BigInt(id) >> 254n) & 1n;
+  const x = BigInt(id) & ((1n << 254n) - 1n);
+  const y = pow(x ** 3n + 3n, (FIELD + 1n) / 4n);
+  return [x, (y & 1n) === odd ? y : FIELD - y];
+}
+function parentLeadingTo(target, outcome) {
+  const [x1, y1] = decodePoint(target);
+  const [x2, negY2] = decodePoint(outcome);
+  const y2 = FIELD - negY2;
+  const m = mod((y2 - y1) * pow(mod(x2 - x1), FIELD - 2n));
+  const x = mod(m * m - x1 - x2);
+  const y = mod(m * (x1 - x) - y1);
+  return ethers.utils.hexZeroPad(ethers.utils.hexlify(x | ((y & 1n) << 254n)), 32);
+}
+
 async function makeHelpers(ctx) {
   const { owner } = ctx.signers;
   const { conditionalTokens: ct, conditionMgr, collateral, erc1155Facet, adminConfig } = ctx.contracts;
@@ -158,6 +183,47 @@ describe("AUDIT · DOE-06 — the resolution fee on nested conversions", functio
     expect(await h.bank()).to.equal(FEE);
     expect(await h.collateral.balanceOf(attacker.address)).to.equal(attackerBefore);
     await expect(collect(p.open, 1)).to.be.revertedWith("ZeroAmount()");
+  });
+
+  it("nobody can destroy a booked fee by naming a made-up parent that leads to the same position", async function () {
+    const { buyer, attacker } = ctx.signers;
+    const p = await winnerSplitThrough(buyer);
+    await h.ct.connect(buyer).redeemPositions(h.token, p.x, p.won.id, [1]);
+    expect(await h.ct.getAccruedPositionFees(p.xPos)).to.equal(FEE);
+
+    // `won` is resolved and its outcome 2 lost, so this route values the position at 0.
+    const fakeParent = parentLeadingTo(p.x, await h.coll(ROOT, p.won, 2));
+    expect(await h.coll(fakeParent, p.won, 2)).to.equal(p.x);
+    await expect(h.ct.connect(attacker).collectPositionFees(h.token, fakeParent, p.won.id, 2))
+      .to.be.revertedWith("NotContractOwner()"); // without the owner check this erased the claim
+    expect(await h.ct.getAccruedPositionFees(p.xPos)).to.equal(FEE);
+
+    await h.resolve(p.open, [1, 0]);
+    await h.ct.connect(attacker).collectPositionFees(h.token, ROOT, p.open.id, 1);
+    expect(await h.bank()).to.equal(FEE);
+  });
+
+  it("a claim in a nested position moves up by the owner, then anyone can bring it home", async function () {
+    const { owner, buyer, attacker } = ctx.signers;
+    const [a, b, c] = [await h.condition(), await h.condition(), await h.condition()];
+    await h.ct.connect(buyer).splitPosition(h.token, ROOT, a.id, [1, 2], AMOUNT);
+    const a1 = await h.coll(ROOT, a, 1);
+    await h.ct.connect(buyer).splitPosition(h.token, a1, b.id, [1, 2], AMOUNT);
+    const a1b1 = await h.coll(a1, b, 1);
+    await h.ct.connect(buyer).splitPosition(h.token, a1b1, c.id, [1, 2], AMOUNT);
+    await h.resolve(c, [1, 0]);
+    await h.ct.connect(buyer).redeemPositions(h.token, a1b1, c.id, [1]);
+    expect(await h.ct.getAccruedPositionFees(await h.pos(a1b1))).to.equal(FEE);
+
+    await h.resolve(b, [1, 0]);
+    await expect(h.ct.connect(attacker).collectPositionFees(h.token, a1, b.id, 1)).to.be.revertedWith("NotContractOwner()");
+    await h.ct.connect(owner).collectPositionFees(h.token, a1, b.id, 1);
+    expect(await h.ct.getAccruedPositionFees(await h.pos(a1b1))).to.equal(0);
+    expect(await h.ct.getAccruedPositionFees(await h.pos(a1))).to.equal(FEE);
+
+    await h.resolve(a, [1, 0]);
+    await h.ct.connect(attacker).collectPositionFees(h.token, ROOT, a.id, 1);
+    expect(await h.bank()).to.equal(FEE);
   });
 
   // ---- randomized: every holder and the fee bank can always be paid out ----

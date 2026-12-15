@@ -288,10 +288,12 @@ Trading fees follow the operator-supplied Polymarket V2 pattern:
 - **Nested positions (DOE-06).** Redeeming or merging a resolved condition inside a parent position
   pays out in that parent position, and so does the fee: the user receives the net amount and the fee
   is booked in `accruedPositionFees[parentPositionId]`. It is not collateral, because the parent can
-  still lose. Once the parent's condition resolves, anyone can call
+  still lose. Once the parent's condition resolves, call
   `ConditionalTokensFacet.collectPositionFees(collateralToken, parentCollectionId, conditionId, indexSet)`:
-  - a root position pays its value into `accruedFees[token]`, which `withdrawFees` sweeps;
-  - a nested position moves its value to the next parent, to be collected when that one resolves;
+  - a root position pays its value into `accruedFees[token]`, which `withdrawFees` sweeps. Anyone can call it;
+  - a nested position moves its value to the next parent, to be collected when that one resolves. Only the
+    owner can call it: a made-up parent can lead to the same position, and naming a losing outcome
+    there would erase the claim, so check the parent against the position's own split;
   - a losing position is worth nothing and its claim is cleared.
 
   Call it before `withdrawFees`, which only sees collateral. `getAccruedPositionFees(positionId)`
