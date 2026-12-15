@@ -4,6 +4,7 @@ pragma solidity ^0.8.20;
 import {LibDoefinOrder} from "../libraries/LibDoefinOrder.sol";
 import {LibSettlementStorage} from "../libraries/LibSettlementStorage.sol";
 import {LibSignature} from "../libraries/LibSignature.sol";
+import {Errors} from "../libraries/Errors.sol";
 import {Events} from "../libraries/Events.sol";
 import {ISignatureVerifier} from "../interfaces/ISignatureVerifier.sol";
 
@@ -66,11 +67,15 @@ contract SignatureVerifierFacet is ISignatureVerifier {
      * @notice Register an EOA as authorized signer for a smart contract wallet
      * @dev Only the SCW itself can call this (msg.sender == the SCW).
      *      Registered signers can bypass the EIP-1271 isValidSignature call during verification.
+     * @dev DOE-07: an account without code (an EOA, or a contract still in its constructor) cannot
+     *      enable a signer; an EOA signs its own orders (type 0). Anyone can still revoke.
      * @param signer The EOA signer address to register or unregister
      * @param allowed Whether the signer should be authorized
      * @custom:emits OrderSignerRegistered
+     * @custom:reverts SignerRegistrationRequiresContract if `allowed` and the caller has no code
      */
     function registerOrderSigner(address signer, bool allowed) external {
+        if (allowed && msg.sender.code.length == 0) revert Errors.SignerRegistrationRequiresContract();
         LibSettlementStorage.SettlementStorage storage ss = LibSettlementStorage.settlementStorage();
         ss.registeredOrderSigners[msg.sender][signer] = allowed;
         emit Events.OrderSignerRegistered(msg.sender, signer, allowed);
@@ -80,11 +85,12 @@ contract SignatureVerifierFacet is ISignatureVerifier {
      * @notice Check if a signer is registered for a SCW
      * @param scw The smart contract wallet address
      * @param signer The EOA signer address
-     * @return True if the signer is registered for the SCW
+     * @return True if the signer is registered for the SCW. False for an account without code, whose
+     *         registration (possible before DOE-07) is not honoured by signature verification.
      */
     function isRegisteredSigner(address scw, address signer) external view returns (bool) {
         LibSettlementStorage.SettlementStorage storage ss = LibSettlementStorage.settlementStorage();
-        return ss.registeredOrderSigners[scw][signer];
+        return scw.code.length != 0 && ss.registeredOrderSigners[scw][signer];
     }
 
     // ========================================

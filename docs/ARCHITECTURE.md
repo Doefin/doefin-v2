@@ -58,7 +58,8 @@ bytes32 constant SETTLEMENT_STORAGE_POSITION = keccak256("doefin.settlement.stor
   collection. Operator-only entry point: validates signatures and order validity,
   determines the match type per maker, and executes the settlement path.
 - **`SignatureVerifierFacet`** — EIP-712 domain separator, order hashing, signature
-  verification (ECDSA `ecrecover` for EOAs, EIP-1271 for smart-contract wallets).
+  verification (ECDSA `ecrecover` for EOAs, EIP-1271 for smart-contract wallets). Only
+  accounts with contract code can register an order signer or use signature type 1.
 - **`NonceManagerFacet`** — `incrementNonce()`, `cancelOrder()`,
   `cancelOrdersForPosition()` for off-chain order cancellation.
 

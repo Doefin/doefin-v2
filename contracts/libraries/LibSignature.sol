@@ -97,7 +97,9 @@ library LibSignature {
      *        pre-registered delegated signer); any other value is rejected.
      * @custom:reverts InvalidOrderSignature if recovery fails, the recovered signer
      *      does not match `order.signer`, the type-0 signer is not the maker, the
-     *      EIP-1271 check fails, or `signatureType > 1`.
+     *      type-1 maker has no code, the EIP-1271 check fails, or `signatureType > 1`.
+     * @custom:security DOE-07 — type 1 is for smart-contract wallets only. The maker is checked here
+     *      as well as at registration, so a signer an EOA registered earlier has no effect.
      */
     function verifyOrderSignature(
         LibDoefinOrder.DoefinOrder calldata order,
@@ -114,6 +116,7 @@ library LibSignature {
             // EOA: signer must be maker
             if (order.signer != order.maker) revert Errors.InvalidOrderSignature(orderHash);
         } else if (signatureType == 1) {
+            if (order.maker.code.length == 0) revert Errors.InvalidOrderSignature(orderHash);
             // EIP-1271: short-circuit on a pre-registered EOA signer; otherwise dispatch
             // to IERC1271(maker).isValidSignature.
             LibSettlementStorage.SettlementStorage storage ss = LibSettlementStorage.settlementStorage();

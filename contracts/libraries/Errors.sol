@@ -351,6 +351,9 @@ library Errors {
     /// @notice Thrown when EIP-712 order signature verification fails
     error InvalidOrderSignature(bytes32 orderHash);
 
+    /// @notice DOE-07 — thrown when an account without contract code registers an order signer
+    error SignerRegistrationRequiresContract();
+
     /// @notice Thrown when attempting to fill a cancelled order
     error OrderCancelled(bytes32 orderHash);
 
