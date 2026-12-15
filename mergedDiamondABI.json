@@ -1761,6 +1761,25 @@
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "conditionId",
+        "type": "bytes32"
+      }
+    ],
+    "name": "getTradingCutoffBlock",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "incrementNonce",
     "outputs": [
@@ -2347,6 +2366,61 @@
       }
     ],
     "name": "prepareCondition",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "components": [
+          {
+            "internalType": "bytes32",
+            "name": "prevBlockHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "merkleRootHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "bytes32",
+            "name": "blockHash",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "uint256",
+            "name": "blockNumber",
+            "type": "uint256"
+          },
+          {
+            "internalType": "uint32",
+            "name": "version",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "timestamp",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "nBits",
+            "type": "uint32"
+          },
+          {
+            "internalType": "uint32",
+            "name": "nonce",
+            "type": "uint32"
+          }
+        ],
+        "internalType": "struct LibDoefinStorage.BlockHeader",
+        "name": "periodStartHeader",
+        "type": "tuple"
+      }
+    ],
+    "name": "recordPeriodStart",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -3728,6 +3802,31 @@
     "inputs": [
       {
         "indexed": true,
+        "internalType": "uint256",
+        "name": "height",
+        "type": "uint256"
+      },
+      {
+        "indexed": false,
+        "internalType": "bytes32",
+        "name": "blockHash",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint32",
+        "name": "timestamp",
+        "type": "uint32"
+      }
+    ],
+    "name": "PeriodStartRecorded",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
         "internalType": "address",
         "name": "maker",
         "type": "address"
@@ -4093,6 +4192,11 @@
   },
   {
     "inputs": [],
+    "name": "BlockHeaderOracle_InvalidPeriodStart",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "BlockHeaderOracle_InvalidTargetNBits",
     "type": "error"
   },
@@ -4102,8 +4206,35 @@
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "height",
+        "type": "uint256"
+      }
+    ],
+    "name": "BlockHeaderOracle_MissingAncestorTimestamp",
+    "type": "error"
+  },
+  {
     "inputs": [],
     "name": "BlockHeaderOracle_NewChainNotLonger",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "BlockHeaderOracle_PeriodStartAlreadyRecorded",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "height",
+        "type": "uint256"
+      }
+    ],
+    "name": "BlockHeaderOracle_PeriodStartMissing",
     "type": "error"
   },
   {
@@ -4561,6 +4692,11 @@
     "type": "error"
   },
   {
+    "inputs": [],
+    "name": "SignerRegistrationRequiresContract",
+    "type": "error"
+  },
+  {
     "inputs": [
       {
         "internalType": "bytes32",
@@ -4579,6 +4715,22 @@
   {
     "inputs": [],
     "name": "TokenNotAllowed",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "conditionId",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "uint256",
+        "name": "cutoffBlock",
+        "type": "uint256"
+      }
+    ],
+    "name": "TradingCutoffReached",
     "type": "error"
   },
   {
