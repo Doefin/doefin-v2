@@ -166,6 +166,10 @@ contract ConditionalTokensFacet is IConditionalTokens {
      * @custom:security Reentrancy protection on external token transfers
      * @custom:note Resolution fees are deducted from payout amount
      * @custom:gas Cost scales with number of position types being redeemed
+     * @custom:note DOE-21 — each position's payout is rounded down, so a payout vector that does not
+     *      divide the balance loses less than one raw unit (0.000001 of a 6-decimal token) per redeemed
+     *      position. Rounding down is deliberate: rounding up could pay out more than the collateral
+     *      held. The remainder stays in the Diamond. A winner-takes-all payout has no remainder.
      */
     function redeemPositions(
         address collateralToken,
