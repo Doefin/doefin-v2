@@ -367,12 +367,12 @@ LibOracleAdapter.processSettlements(blockHeight, blockTimestamp);
 function _resolveDifficultyThreshold(
     DifficultyThresholdQuestion memory question
 ) internal returns (bool outcome) {
-    uint256 actualDifficulty = currentBlock.difficulty;
-    outcome = actualDifficulty >= question.thresholdDifficulty;
+    // YES only when the exact, unrounded difficulty is strictly greater than the threshold
+    outcome = BlockHeaderUtils.exceedsDifficulty(targetBlockHeader, question.threshold);
     
     uint256[] memory payouts = new uint256[](2);
-    payouts[0] = outcome ? 1 : 0; // YES outcome
-    payouts[1] = outcome ? 0 : 1; // NO outcome
+    payouts[0] = outcome ? 0 : 1; // NO outcome
+    payouts[1] = outcome ? 1 : 0; // YES outcome
     
     LibCTFCondition._reportPayouts(question.conditionId, payouts);
 }

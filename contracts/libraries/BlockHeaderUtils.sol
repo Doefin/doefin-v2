@@ -201,7 +201,8 @@ library BlockHeaderUtils {
      * @return the difficulty
      * @notice The difficulty is calculated as the ratio of the base target to the block target.
      * The base target is a constant value defined in the contract and the block target is calculated
-     * from the block header nBits value.
+     * from the block header nBits value. The ratio is rounded down to an integer: use
+     * {exceedsDifficulty} to compare a header's difficulty with a threshold.
      */
     function calculateDifficulty(LibDoefinStorage.BlockHeader memory blockHeader) public pure returns (uint256) {
         uint256 target = calculateDifficultyTarget(blockHeader);
@@ -209,6 +210,22 @@ library BlockHeaderUtils {
             revert Errors.BlockHeaderOracle_InvalidTargetNBits();
         }
         return BASE_DIFFICULTY_TARGET / target;
+    }
+
+    /**
+     * @notice True when the header's exact (unrounded) difficulty is strictly greater than `threshold`
+     * @dev DOE-03: comparing the rounded-down {calculateDifficulty} missed a difficulty that exceeds
+     *      the threshold by less than 1. With an integer threshold the exact ratio is greater when the
+     *      quotient is greater, or when it is equal and the division leaves a remainder.
+     * @custom:reverts BlockHeaderOracle_InvalidTargetNBits if nBits encodes a zero target
+     */
+    function exceedsDifficulty(LibDoefinStorage.BlockHeader memory blockHeader, uint256 threshold) internal pure returns (bool) {
+        uint256 target = calculateDifficultyTarget(blockHeader);
+        if (target == 0) {
+            revert Errors.BlockHeaderOracle_InvalidTargetNBits();
+        }
+        uint256 quotient = BASE_DIFFICULTY_TARGET / target;
+        return quotient > threshold || (quotient == threshold && BASE_DIFFICULTY_TARGET % target != 0);
     }
 
     function swap(uint256[11] memory array, uint256 i, uint256 j) internal pure {

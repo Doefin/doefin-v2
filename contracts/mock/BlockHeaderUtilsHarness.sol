@@ -2,6 +2,7 @@
 pragma solidity ^0.8.20;
 
 import {BlockHeaderUtils} from "../libraries/BlockHeaderUtils.sol";
+import {LibDoefinStorage} from "../libraries/LibDoefinStorage.sol";
 
 /**
  * @title BlockHeaderUtilsHarness
@@ -42,5 +43,11 @@ contract BlockHeaderUtilsHarness {
 
     function blockWork(uint256 target) external pure returns (uint256) {
         return BlockHeaderUtils.blockWork(target);
+    }
+
+    function exceedsDifficulty(uint32 nBits, uint256 threshold) external pure returns (bool) {
+        LibDoefinStorage.BlockHeader memory header;
+        header.nBits = nBits;
+        return BlockHeaderUtils.exceedsDifficulty(header, threshold);
     }
 }

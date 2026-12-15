@@ -165,7 +165,7 @@ struct DifficultyThresholdQuestion {
     bytes32 conditionId;
     uint256 threshold;
     uint256 targetBlockHeight;
-    // Outcomes: [0] = No (<= threshold), [1] = Yes (> threshold)
+    // Outcomes: [0] = No (<= threshold), [1] = Yes (> threshold), on the unrounded difficulty
 }
 ```
 

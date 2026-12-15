@@ -281,12 +281,10 @@ library LibOracleAdapter {
     /// @param question The question to resolve
     function _resolveDifficultyThresholdQuestion(LibDoefinStorage.DifficultyThresholdQuestion storage question) private {
         if (_skipIfResolved(question.conditionId)) return; // CTF-005: e.g. voided by the owner
-        // Get actual difficulty at target block
-        uint256 actualDifficulty = _getBlockDifficulty(question.targetBlockHeight);
 
-        // Determine outcome: [0] = No (≤ threshold), [1] = Yes (> threshold)
+        // Determine outcome: [0] = No (≤ threshold), [1] = Yes (> threshold), on the exact difficulty (DOE-03)
         uint256[] memory payouts = new uint256[](2);
-        if (actualDifficulty > question.threshold) {
+        if (BlockHeaderUtils.exceedsDifficulty(_getBlockHeaderByNumber(question.targetBlockHeight), question.threshold)) {
             payouts[0] = 0;
             payouts[1] = 1;
         } else {
@@ -490,7 +488,9 @@ library LibOracleAdapter {
         revert Errors.OracleAdapter_BlockNotFoundForTimestamp();
     }
 
-    /// @notice Get difficulty of a block at specific height
+    /// @notice Get difficulty of a block at specific height, rounded down to an integer
+    /// @dev Enough for range markets: the exact value is in [b, c) for integer bounds exactly when
+    ///      its integer part is. Thresholds compare with `BlockHeaderUtils.exceedsDifficulty`.
     /// @param blockHeight The block height
     /// @return The difficulty value
     function _getBlockDifficulty(uint256 blockHeight) private view returns (uint256) {
