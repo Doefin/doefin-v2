@@ -10,7 +10,6 @@ import {LibDoefinStorage} from "./LibDoefinStorage.sol";
  * @dev SCRUM-492 (CertiK DOE-13 / DOE-09). The question queues in `LibDoefinStorage` are keyed by
  *      settlement block, so nothing could be looked up from a condition: settlement could not tell
  *      when a market's outcome becomes public, and voiding a condition could not find its question.
- * @custom:storage-location erc7201:doefin.question.storage
  */
 library LibQuestionStorage {
     /// @dev EIP-7201 namespace slot. Derivation:
@@ -28,6 +27,7 @@ library LibQuestionStorage {
         LibDoefinStorage.QuestionType questionType;
     }
 
+    /// @custom:storage-location erc7201:doefin.question.storage
     struct QuestionStorage {
         /// @notice Question record per condition. All zero for a condition without a block-keyed
         ///         oracle question, and for one created before this namespace existed.
