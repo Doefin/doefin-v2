@@ -86,7 +86,7 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
   // The production fixture above holds no boundary.
   describe("Difficulty markets across a real retarget boundary (42336)", function () {
     const path = require("path");
-    const { loadRealHeaders } = require("../utils/oracleAuditFixture.js");
+    const { loadRealHeaders, PERIOD_STARTS } = require("../utils/oracleAuditFixture.js");
     const REAL = loadRealHeaders(path.join(__dirname, "../data/orc001_real_pow_2010/blocks-42312-42350.json"));
     const TARGET = 42336; // first block of the next period
     const SETTLEMENT = TARGET + SETTLEMENT_DELAY;
@@ -99,6 +99,8 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
       const ac = await ethers.getContractAt("IAccessControl", address);
       await ac.connect(owner).addMarketMaker(marketMaker.address);
       await oracle.connect(owner).initializeBlockHeaderOracle(REAL.headers(42312, 42328), 42312);
+      // Seeded mid-period: the retarget at 42336 needs the period's first block (DOE-02).
+      await oracle.connect(owner).recordPeriodStart(PERIOD_STARTS.byHeight[TARGET - 2016]);
       return { oracle, cm, ctf };
     }
 

@@ -138,6 +138,15 @@ LibOracleAdapter.createMiningDurationQuestion(
 - Resolved when block range is complete
 - Binary outcome based on duration comparison
 
+##### **Trading Cutoff**
+Registering a difficulty or mining-duration question also records the Bitcoin height that decides
+its outcome. `matchOrders` and `fillOrder` refuse the condition's orders from that height on, before
+the payout is written:
+- Difficulty (threshold and range): the last block of the 2016-block period before the target's
+- Mining duration: the end block, `startBlockHeight + blockCount`
+
+See the Trading Cutoff section of `SETTLEMENT_FLOW.md`. Read it with `getTradingCutoffBlock(conditionId)`.
+
 #### 6. Storage Updates
 ```solidity
 // Register question for automated resolution
@@ -367,12 +376,12 @@ LibOracleAdapter.processSettlements(blockHeight, blockTimestamp);
 function _resolveDifficultyThreshold(
     DifficultyThresholdQuestion memory question
 ) internal returns (bool outcome) {
-    uint256 actualDifficulty = currentBlock.difficulty;
-    outcome = actualDifficulty >= question.thresholdDifficulty;
+    // YES only when the exact, unrounded difficulty is strictly greater than the threshold
+    outcome = BlockHeaderUtils.exceedsDifficulty(targetBlockHeader, question.threshold);
     
     uint256[] memory payouts = new uint256[](2);
-    payouts[0] = outcome ? 1 : 0; // YES outcome
-    payouts[1] = outcome ? 0 : 1; // NO outcome
+    payouts[0] = outcome ? 0 : 1; // NO outcome
+    payouts[1] = outcome ? 1 : 0; // YES outcome
     
     LibCTFCondition._reportPayouts(question.conditionId, payouts);
 }
@@ -827,7 +836,8 @@ stateDiagram-v2
     [*] --> Created: Market Maker Creates Condition
     Created --> Trading: Users Split Positions
     Trading --> Trading: Ongoing Trade Settlement
-    Trading --> Resolving: Target Block/Time Reached
+    Trading --> Closed: Deciding Block Accepted By Oracle
+    Closed --> Resolving: Target Block Plus Settlement Delay
     Resolving --> Resolved: Oracle Determines Outcome
     Resolved --> PartiallyRedeemed: Users Begin Redemption
     PartiallyRedeemed --> PartiallyRedeemed: More Redemptions

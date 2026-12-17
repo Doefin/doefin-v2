@@ -113,6 +113,11 @@ library Errors {
     /// @notice Thrown when condition is not active
     error ConditionNotActive();
 
+    /// @notice DOE-13 — thrown when an order is settled after the block that decides its market's outcome
+    /// @param conditionId The market's condition
+    /// @param cutoffBlock Bitcoin height from which the market no longer settles orders
+    error TradingCutoffReached(bytes32 conditionId, uint256 cutoffBlock);
+
     /// @notice CTF-005 — a condition must be cancelled before it can be voided
     error ConditionStillActive();
 
@@ -233,6 +238,20 @@ library Errors {
     /// @notice Thrown when submitBatchBlocks is called with no headers
     error BlockHeaderOracle_EmptyBatch();
 
+    /// @notice Thrown at a retarget boundary when the closing period's first timestamp is unknown
+    /// @param height Height of the missing period start (supply it with recordPeriodStart)
+    error BlockHeaderOracle_PeriodStartMissing(uint256 height);
+
+    /// @notice Thrown when a median-time-past needs a block the oracle never recorded (before its seed)
+    /// @param height Height of the block whose timestamp is missing
+    error BlockHeaderOracle_MissingAncestorTimestamp(uint256 height);
+
+    /// @notice Thrown when a supplied period start is not a 2016-block boundary at or below the tip
+    error BlockHeaderOracle_InvalidPeriodStart();
+
+    /// @notice Thrown when the timestamp of a period start is already recorded
+    error BlockHeaderOracle_PeriodStartAlreadyRecorded();
+
     // ========================================
     // ORACLE ADAPTER ERRORS
     // ========================================
@@ -331,6 +350,9 @@ library Errors {
 
     /// @notice Thrown when EIP-712 order signature verification fails
     error InvalidOrderSignature(bytes32 orderHash);
+
+    /// @notice DOE-07 — thrown when an account without contract code registers an order signer
+    error SignerRegistrationRequiresContract();
 
     /// @notice Thrown when attempting to fill a cancelled order
     error OrderCancelled(bytes32 orderHash);

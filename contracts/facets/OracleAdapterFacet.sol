@@ -6,6 +6,7 @@ pragma solidity ^0.8.20;
 
 import {LibDoefinStorage} from "../libraries/LibDoefinStorage.sol";
 import {LibOracleAdapter} from "../libraries/LibOracleAdapter.sol";
+import {LibQuestionStorage} from "../libraries/LibQuestionStorage.sol";
 
 /**
  * @title OracleAdapterFacet
@@ -126,6 +127,19 @@ contract OracleAdapterFacet {
         return ds.oracleAdapterStorage.totalQuestionsResolved;
     }
 
+    /**
+     * @notice Bitcoin height from which a market no longer settles orders (DOE-13)
+     * @dev The block that decides the outcome: the last block of the difficulty period before the
+     *      target's, or the end block of a mining-duration question. Settlement reverts
+     *      TradingCutoffReached once the oracle's height reaches it.
+     * @param conditionId The market's condition
+     * @return The cutoff height; 0 when the condition has no on-chain cutoff (no block-keyed oracle
+     *         question, or created before the cutoff existed)
+     */
+    function getTradingCutoffBlock(bytes32 conditionId) external view returns (uint256) {
+        return LibQuestionStorage.questionStorage().records[conditionId].tradingCutoffBlock;
+    }
+
     // ========================================
     // VIEW FUNCTIONS - TIMESTAMP/BLOCK MAPPING
     // ========================================
@@ -147,15 +161,14 @@ contract OracleAdapterFacet {
     }
 
     /**
-     * @notice Retrieves the Bitcoin block height closest to a given timestamp
-     * @dev Returns the block height that was mined nearest to the specified time
-     * @dev Essential for converting time-based questions to block-based resolution
-     * @param timestamp The Unix timestamp to query for corresponding block height
-     * @return The Bitcoin block height (0 if timestamp not found in records)
+     * @notice Retrieves the Bitcoin block whose header carries exactly this timestamp
+     * @dev DOE-10: an exact match, not a nearest-block search. Any second that is not the timestamp
+     *      of a recorded header returns 0, even when a block was mined moments earlier or later.
+     * @dev Bitcoin allows two blocks to share a timestamp; the one the oracle applied last is returned.
+     *      An entry written by a block that a reorg later replaced is not cleared.
+     * @param timestamp The header timestamp (Unix seconds) to look up
+     * @return The Bitcoin block height, or 0 if no recorded header has this timestamp
      * @custom:view Read-only access to timestamp to block height mapping storage
-     * @custom:bitcoin Maps timestamps to their closest Bitcoin block heights
-     * @custom:conversion Essential for time-to-block conversion for oracle adapter operations
-     * @custom:oracle Enables timestamp-based question resolution using block data
      */
     function getTimestampBlock(uint256 timestamp) external view returns (uint256) {
         LibDoefinStorage.AppStorage storage ds = LibDoefinStorage.appStorage();

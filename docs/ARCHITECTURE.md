@@ -58,7 +58,8 @@ bytes32 constant SETTLEMENT_STORAGE_POSITION = keccak256("doefin.settlement.stor
   collection. Operator-only entry point: validates signatures and order validity,
   determines the match type per maker, and executes the settlement path.
 - **`SignatureVerifierFacet`** — EIP-712 domain separator, order hashing, signature
-  verification (ECDSA `ecrecover` for EOAs, EIP-1271 for smart-contract wallets).
+  verification (ECDSA `ecrecover` for EOAs, EIP-1271 for smart-contract wallets). Only
+  accounts with contract code can register an order signer or use signature type 1.
 - **`NonceManagerFacet`** — `incrementNonce()`, `cancelOrder()`,
   `cancelOrdersForPosition()` for off-chain order cancellation.
 
@@ -110,7 +111,21 @@ Validates Bitcoin block headers and tracks network metrics:
 1. Previous block hash linkage
 2. Timestamp validation (> median of the previous 11 blocks)
 3. Proof-of-work verification (SHA-256 double hash)
-4. Difficulty-adjustment verification (every 2016 blocks)
+4. Difficulty-adjustment verification: nBits is constant inside a 2016-block period and must equal
+   Bitcoin's exact retarget result at each boundary. An oracle seeded mid-period needs the period's
+   first block from the owner (`recordPeriodStart()`); until then the boundary is refused.
+
+**Clock assumption.** Bitcoin nodes refuse a header more than two hours ahead of their own clock. The
+oracle applies the same two hours to the deployment chain's `block.timestamp`, which the sequencer sets:
+- *Chain clock ahead.* Base's derivation rules allow a block with transactions to be at most 1,800
+  seconds ahead of its L1 origin. In the worst case the oracle accepts a header up to 2 h 30 min ahead of
+  L1 time. The header still needs full proof of work, the required difficulty and the right parent.
+- *Chain clock behind.* During or after a sequencer outage the clock can lag. Valid headers are then
+  refused (`BlockHeaderOracle_TimestampTooNew`) until it catches up, and can be submitted again. This
+  delays settlement but cannot produce a wrong result.
+
+Before deploying to another chain, confirm how far its block producer may move the timestamp. The
+two-hour window is only suitable if that drift is small compared with two hours.
 
 #### OracleAdapterFacet
 View-only facet that exposes Bitcoin question data for condition resolution. It maps
@@ -152,6 +167,10 @@ Isolated v3 settlement storage at `keccak256("doefin.settlement.storage")`. Hold
 operator address, the trading-paused flag, per-order filled amounts, and nonce
 bookkeeping. Follows the EIP-7201 namespaced-storage pattern.
 
+#### LibQuestionStorage
+EIP-7201 namespace `doefin.question.storage`. One slot per oracle-resolved condition: the trading
+cutoff block, the settlement block and the question type.
+
 ## Question Types & Data Structures
 
 ### 1. Difficulty Threshold Questions
@@ -163,7 +182,7 @@ struct DifficultyThresholdQuestion {
     bytes32 conditionId;
     uint256 threshold;
     uint256 targetBlockHeight;
-    // Outcomes: [0] = No (<= threshold), [1] = Yes (> threshold)
+    // Outcomes: [0] = No (<= threshold), [1] = Yes (> threshold), on the unrounded difficulty
 }
 ```
 
@@ -264,7 +283,21 @@ Trading fees follow the operator-supplied Polymarket V2 pattern:
   `AdminConfigFacet.setFeeReceiver`). The operator is the authorized `msg.sender` for
   settlement but never receives fees.
 - A separate `resolutionFeeBps` redemption fee, charged in `ConditionalTokensFacet` when
-  winning positions are redeemed, is distinct from trading fees.
+  winning positions are redeemed, is distinct from trading fees. It is also charged when a full
+  set of a resolved condition is merged.
+- **Nested positions (DOE-06).** Redeeming or merging a resolved condition inside a parent position
+  pays out in that parent position, and so does the fee: the user receives the net amount and the fee
+  is booked in `accruedPositionFees[parentPositionId]`. It is not collateral, because the parent can
+  still lose. Once the parent's condition resolves, call
+  `ConditionalTokensFacet.collectPositionFees(collateralToken, parentCollectionId, conditionId, indexSet)`:
+  - a root position pays its value into `accruedFees[token]`, which `withdrawFees` sweeps. Anyone can call it;
+  - a nested position moves its value to the next parent, to be collected when that one resolves. Only the
+    owner can call it: a made-up parent can lead to the same position, and naming a losing outcome
+    there would erase the claim, so check the parent against the position's own split;
+  - a losing position is worth nothing and its claim is cleared.
+
+  Call it before `withdrawFees`, which only sees collateral. `getAccruedPositionFees(positionId)`
+  returns what is still booked. A position that depends on two conditions pays each condition's fee once.
 
 ## Access Control & Security
 

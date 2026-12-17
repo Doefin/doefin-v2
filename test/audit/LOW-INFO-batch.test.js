@@ -24,7 +24,7 @@
 //   CPX-A2, CPX-A4567 (residual types / cosmetic nits, open)
 
 const { expect } = require("chai");
-const { ethers, artifacts } = require("hardhat");
+const { ethers, artifacts, network } = require("hardhat");
 const { setupAuditFixture, ORDER_TYPE } = require("../utils/auditFixture.js");
 
 describe("PENTEST BATCH · LOW + INFO", function () {
@@ -137,23 +137,24 @@ describe("PENTEST BATCH · LOW + INFO", function () {
   describe("SEC-009 (LOW, accept-risk) — cancellation keys off msg.sender, not the registered signer", function () {
     it("PINNED — a registered signer cannot cancel the SCW maker's order; the maker can", async function () {
       const { sigVerifier, nonceMgr } = ctx.contracts;
-      const { buyer, attacker } = ctx.signers;
+      const { attacker } = ctx.signers;
       const { positionIdA } = ctx.market;
       const { makeOrder } = ctx.helpers;
 
-      // `buyer` plays the SCW maker and registers `attacker` as its order signer.
-      await sigVerifier.connect(buyer).registerOrderSigner(attacker.address, true);
-      const order = makeOrder(buyer.address, positionIdA, 0, ONE.mul(10), ONE.div(2), {
+      // A contract wallet (only contracts can register a signer, DOE-07) registers `attacker`.
+      const wallet = await (await ethers.getContractFactory("MockERC1271Wallet")).deploy(false);
+      const scw = await ethers.getImpersonatedSigner(wallet.address);
+      await network.provider.send("hardhat_setBalance", [wallet.address, "0xde0b6b3a7640000"]);
+      await sigVerifier.connect(scw).registerOrderSigner(attacker.address, true);
+      const order = makeOrder(wallet.address, positionIdA, 0, ONE.mul(10), ONE.div(2), {
         signer: attacker.address,
         salt: 91001,
       });
 
       await expect(nonceMgr.connect(attacker).cancelOrder(order)).to.be.revertedWith("NotOrderMaker()");
 
-      await nonceMgr.connect(buyer).cancelOrder(order);
+      await nonceMgr.connect(scw).cancelOrder(order);
       expect(await nonceMgr.isCancelled(typedDataHash(order))).to.equal(true);
-
-      await sigVerifier.connect(buyer).registerOrderSigner(attacker.address, false);
     });
   });
 

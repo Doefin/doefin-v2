@@ -104,7 +104,7 @@ async function getCollectionId(
     x1 = BigNumber.from(x1).xor(BigNumber.from(1).shl(254));
   }
 
-  return BigNumber.from(x1).toHexString().padStart(66, "0"); // bytes32 as hex string
+  return ethers.utils.hexZeroPad(BigNumber.from(x1).toHexString(), 32); // bytes32 as hex string
 }
 
 function parseTransferBatch(receipt, expectedFrom, expectedTo) {

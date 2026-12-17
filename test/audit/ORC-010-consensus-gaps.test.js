@@ -32,11 +32,13 @@
 // Isolation: every malformed-nBits header sits on a retarget boundary (height % 2016 == 0), where
 // a changed nBits is legitimate in principle, so only the compact-decoding rules reject it on
 // Bitcoin (not ORC-001's mid-epoch continuity rule). Synthetic regtest-style chain.
+// Since DOE-02 the single-header path compares the declared nBits with the one required value
+// (UnexpectedDifficulty); the batch path decodes it first, for the branch's work (InvalidTargetNBits).
 
 const { expect } = require("chai");
 const sc = require("../utils/syntheticChain.js");
 const { isolateChainState } = require("../utils/oracleAuditFixture.js");
-const { snapshotFixture, deployOracleAuditDiamond, initSyntheticOracle, evmNow } = require("../utils/oracleAuditFixture.js");
+const { snapshotFixture, deployOracleAuditDiamond, initSyntheticOracle, recordSyntheticPeriodStart, evmNow } = require("../utils/oracleAuditFixture.js");
 
 const BOUNDARY = sc.EPOCH_LENGTH * 500; // 1,008,000
 
@@ -51,14 +53,16 @@ const loadMid = snapshotFixture(async () => {
 const loadBoundary = snapshotFixture(async () => {
   const ctx = await deployOracleAuditDiamond();
   const init = await initSyntheticOracle(ctx, { startHeight: BOUNDARY - sc.NUM_OF_BLOCK_HEADERS });
+  await recordSyntheticPeriodStart(ctx, BOUNDARY, init[init.length - 1]);
   return { ...ctx, init, tip: init[init.length - 1] };
 });
 
-/** A boundary header declaring `nBits` (its hash meets the parent's target) is refused InvalidTargetNBits. */
+/** A boundary header declaring `nBits` (its hash meets the parent's target) is refused on both submission paths. */
 async function rejectMalformed(ctx, nBits) {
   const header = sc.nextHeader(ctx.tip, { nBits, tag: `orc010-${nBits.toString(16)}`, accept: (h) => h < sc.contractTarget(ctx.tip.nBits) });
   expect(header.blockNumber % sc.EPOCH_LENGTH).to.equal(0);
-  await expect(ctx.oracle.submitNextBlock(sc.toContract(header))).to.be.revertedWith("BlockHeaderOracle_InvalidTargetNBits()");
+  await expect(ctx.oracle.submitNextBlock(sc.toContract(header))).to.be.revertedWith("BlockHeaderOracle_UnexpectedDifficulty()");
+  await expect(ctx.oracle.submitBatchBlocks([sc.toContract(header)])).to.be.revertedWith("BlockHeaderOracle_InvalidTargetNBits()");
   expect(await ctx.oracle.getCurrentBlockHeight()).to.equal(ctx.tip.blockNumber);
 }
 
@@ -108,14 +112,14 @@ describe("PENTEST · ORC-010 (LOW) — remaining Bitcoin-consensus gaps in heade
   });
 
   describe("malformed nBits (declared on a retarget boundary)", function () {
-    it("ATTACK BLOCKED — exponent 0 (0x00123456 → target 0, invalid on Bitcoin) reverts InvalidTargetNBits", async function () {
+    it("ATTACK BLOCKED — exponent 0 (0x00123456 → target 0, invalid on Bitcoin) is refused", async function () {
       const ctx = await loadBoundary();
       const nBits = 0x00123456;
       expect(sc.bitcoinDecodeCompact(nBits, sc.POW_LIMIT.REGTEST).valid).to.equal(false);
       await rejectMalformed(ctx, nBits);
     });
 
-    it("ATTACK BLOCKED — sign bit set (0x2080ffff, negative on Bitcoin) reverts InvalidTargetNBits", async function () {
+    it("ATTACK BLOCKED — sign bit set (0x2080ffff, negative on Bitcoin) is refused", async function () {
       const ctx = await loadBoundary();
       const nBits = 0x2080ffff;
       const decoded = sc.bitcoinDecodeCompact(nBits, sc.POW_LIMIT.REGTEST);
@@ -124,7 +128,7 @@ describe("PENTEST · ORC-010 (LOW) — remaining Bitcoin-consensus gaps in heade
       await rejectMalformed(ctx, nBits);
     });
 
-    it("ATTACK BLOCKED — overflowing exponent (0x2201ffff, overflow on Bitcoin) reverts InvalidTargetNBits instead of truncating", async function () {
+    it("ATTACK BLOCKED — overflowing exponent (0x2201ffff, overflow on Bitcoin) is refused instead of truncated", async function () {
       const ctx = await loadBoundary();
       const nBits = 0x2201ffff; // 0x01ffff · 256^31 ≈ 2^265 — does not fit 256 bits
       const decoded = sc.bitcoinDecodeCompact(nBits, sc.POW_LIMIT.REGTEST);

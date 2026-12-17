@@ -1,7 +1,7 @@
 {
   "contractName": "Diamond",
   "description": "Merged ABI for the Doefin v3 Diamond proxy (all active facets).",
-  "generatedAt": "2026-11-06T21:50:51.750Z",
+  "generatedAt": "2026-12-15T13:20:36.066Z",
   "contracts": [
     "Diamond",
     "DiamondCutFacet",
@@ -21,14 +21,14 @@
     "OracleAdapterFacet",
     "MarketDataFacet"
   ],
-  "totalEntries": 239,
+  "totalEntries": 252,
   "entriesByType": {
     "constructor": 1,
     "fallback": 1,
     "receive": 1,
-    "function": 98,
-    "event": 41,
-    "error": 97
+    "function": 102,
+    "event": 44,
+    "error": 103
   },
   "perContract": [
     {
@@ -63,7 +63,7 @@
     },
     {
       "contract": "SettlementFacet",
-      "added": 39,
+      "added": 40,
       "duplicates": 5
     },
     {
@@ -73,7 +73,7 @@
     },
     {
       "contract": "SignatureVerifierFacet",
-      "added": 6,
+      "added": 7,
       "duplicates": 2
     },
     {
@@ -83,13 +83,13 @@
     },
     {
       "contract": "ConditionalTokensFacet",
-      "added": 27,
-      "duplicates": 21
+      "added": 32,
+      "duplicates": 22
     },
     {
       "contract": "ConditionManagerFacet",
-      "added": 23,
-      "duplicates": 8
+      "added": 22,
+      "duplicates": 9
     },
     {
       "contract": "ERC1155Facet",
@@ -103,12 +103,12 @@
     },
     {
       "contract": "DoefinV1BlockHeaderOracle",
-      "added": 28,
+      "added": 34,
       "duplicates": 9
     },
     {
       "contract": "OracleAdapterFacet",
-      "added": 9,
+      "added": 10,
       "duplicates": 0
     },
     {
@@ -379,6 +379,40 @@
       ],
       "name": "cancelOrdersForPosition",
       "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "collateralToken",
+          "type": "address"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "parentCollectionId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "conditionId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "indexSet",
+          "type": "uint256"
+        }
+      ],
+      "name": "collectPositionFees",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "payout",
+          "type": "uint256"
+        }
+      ],
       "stateMutability": "nonpayable",
       "type": "function"
     },
@@ -670,6 +704,25 @@
         }
       ],
       "name": "getAccruedFees",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "positionId",
+          "type": "uint256"
+        }
+      ],
+      "name": "getAccruedPositionFees",
       "outputs": [
         {
           "internalType": "uint256",
@@ -1880,6 +1933,25 @@
       "type": "function"
     },
     {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "conditionId",
+          "type": "bytes32"
+        }
+      ],
+      "name": "getTradingCutoffBlock",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
       "inputs": [],
       "name": "incrementNonce",
       "outputs": [
@@ -2466,6 +2538,61 @@
         }
       ],
       "name": "prepareCondition",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "bytes32",
+              "name": "prevBlockHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "merkleRootHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "blockHash",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "blockNumber",
+              "type": "uint256"
+            },
+            {
+              "internalType": "uint32",
+              "name": "version",
+              "type": "uint32"
+            },
+            {
+              "internalType": "uint32",
+              "name": "timestamp",
+              "type": "uint32"
+            },
+            {
+              "internalType": "uint32",
+              "name": "nBits",
+              "type": "uint32"
+            },
+            {
+              "internalType": "uint32",
+              "name": "nonce",
+              "type": "uint32"
+            }
+          ],
+          "internalType": "struct LibDoefinStorage.BlockHeader",
+          "name": "periodStartHeader",
+          "type": "tuple"
+        }
+      ],
+      "name": "recordPeriodStart",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
@@ -3847,6 +3974,99 @@
       "inputs": [
         {
           "indexed": true,
+          "internalType": "uint256",
+          "name": "height",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "bytes32",
+          "name": "blockHash",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint32",
+          "name": "timestamp",
+          "type": "uint32"
+        }
+      ],
+      "name": "PeriodStartRecorded",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "collateralToken",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "positionId",
+          "type": "uint256"
+        },
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "conditionId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "PositionFeeAccrued",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "collateralToken",
+          "type": "address"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "positionId",
+          "type": "uint256"
+        },
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "conditionId",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "payout",
+          "type": "uint256"
+        }
+      ],
+      "name": "PositionFeeCollected",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
           "internalType": "address",
           "name": "maker",
           "type": "address"
@@ -4212,6 +4432,11 @@
     },
     {
       "inputs": [],
+      "name": "BlockHeaderOracle_InvalidPeriodStart",
+      "type": "error"
+    },
+    {
+      "inputs": [],
       "name": "BlockHeaderOracle_InvalidTargetNBits",
       "type": "error"
     },
@@ -4221,8 +4446,35 @@
       "type": "error"
     },
     {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "height",
+          "type": "uint256"
+        }
+      ],
+      "name": "BlockHeaderOracle_MissingAncestorTimestamp",
+      "type": "error"
+    },
+    {
       "inputs": [],
       "name": "BlockHeaderOracle_NewChainNotLonger",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "BlockHeaderOracle_PeriodStartAlreadyRecorded",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "height",
+          "type": "uint256"
+        }
+      ],
+      "name": "BlockHeaderOracle_PeriodStartMissing",
       "type": "error"
     },
     {
@@ -4680,6 +4932,11 @@
       "type": "error"
     },
     {
+      "inputs": [],
+      "name": "SignerRegistrationRequiresContract",
+      "type": "error"
+    },
+    {
       "inputs": [
         {
           "internalType": "bytes32",
@@ -4698,6 +4955,22 @@
     {
       "inputs": [],
       "name": "TokenNotAllowed",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes32",
+          "name": "conditionId",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "cutoffBlock",
+          "type": "uint256"
+        }
+      ],
+      "name": "TradingCutoffReached",
       "type": "error"
     },
     {

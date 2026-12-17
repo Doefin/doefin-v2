@@ -67,6 +67,12 @@ library LibAdminConfigStorage {
         ///      charged 0 — see LibCTFCondition.resolutionFeeBps. Appended after every existing
         ///      field: no existing slot moves.
         mapping(bytes32 => ResolutionFeeSnapshot) resolutionFeeAtResolution;
+        /// @notice DOE-06 (SCRUM-492) — resolution fees taken when a nested position is converted to
+        ///         its parent, per parent position id. Denominated in that position, NOT in collateral.
+        /// @dev The parent may still lose, so this is worth nothing until it resolves and must never be
+        ///      added to `accruedFees` directly. ConditionalTokensFacet.collectPositionFees is the only
+        ///      decrement path. Appended after every existing field: no existing slot moves.
+        mapping(uint256 => uint256) accruedPositionFees;
     }
 
     /// @notice Resolution fee rate captured at resolution time (CTF-007).

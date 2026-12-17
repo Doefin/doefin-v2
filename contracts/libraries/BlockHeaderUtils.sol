@@ -16,7 +16,10 @@ library BlockHeaderUtils {
     uint256 internal constant DIFFICULTY_ADJUSTMENT_INTERVAL = 2016;
     uint256 internal constant POW_TARGET_TIMESPAN = 14 days;
     uint256 internal constant POW_LIMIT = BASE_DIFFICULTY_TARGET;
-    /// @dev Bitcoin Core `MAX_FUTURE_BLOCK_TIME`.
+    /// @dev Bitcoin Core `MAX_FUTURE_BLOCK_TIME`, measured here against `block.timestamp`. DOE-19:
+    ///      assumes the deployment chain's clock stays close to real time (Base: at most 30 minutes
+    ///      ahead of its L1 origin). Check this before deploying to another chain; see
+    ///      docs/ARCHITECTURE.md, "Clock assumption".
     uint256 internal constant MAX_FUTURE_BLOCK_TIME = 2 hours;
     /// @dev Sign bit of a compact target's 24-bit mantissa (0x00800000).
     uint256 private constant COMPACT_SIGN_BIT = 1 << 23;
@@ -189,7 +192,7 @@ library BlockHeaderUtils {
         uint256 coefficient = uint256(blockHeader.nBits & 0xffffff);
 
         if (exponent <= 3) {
-            return coefficient >> (8 * (3 - exponent)); //coefficient * 2 ^ (8 * (3 - exponent))
+            return coefficient >> (8 * (3 - exponent)); //coefficient / 2 ^ (8 * (3 - exponent)), rounded down
         } else {
             return coefficient << (8 * (exponent - 3)); //coefficient * 2 ^ (8 * (exponent - 3))
         }
@@ -201,7 +204,8 @@ library BlockHeaderUtils {
      * @return the difficulty
      * @notice The difficulty is calculated as the ratio of the base target to the block target.
      * The base target is a constant value defined in the contract and the block target is calculated
-     * from the block header nBits value.
+     * from the block header nBits value. The ratio is rounded down to an integer: use
+     * {exceedsDifficulty} to compare a header's difficulty with a threshold.
      */
     function calculateDifficulty(LibDoefinStorage.BlockHeader memory blockHeader) public pure returns (uint256) {
         uint256 target = calculateDifficultyTarget(blockHeader);
@@ -209,6 +213,22 @@ library BlockHeaderUtils {
             revert Errors.BlockHeaderOracle_InvalidTargetNBits();
         }
         return BASE_DIFFICULTY_TARGET / target;
+    }
+
+    /**
+     * @notice True when the header's exact (unrounded) difficulty is strictly greater than `threshold`
+     * @dev DOE-03: comparing the rounded-down {calculateDifficulty} missed a difficulty that exceeds
+     *      the threshold by less than 1. With an integer threshold the exact ratio is greater when the
+     *      quotient is greater, or when it is equal and the division leaves a remainder.
+     * @custom:reverts BlockHeaderOracle_InvalidTargetNBits if nBits encodes a zero target
+     */
+    function exceedsDifficulty(LibDoefinStorage.BlockHeader memory blockHeader, uint256 threshold) internal pure returns (bool) {
+        uint256 target = calculateDifficultyTarget(blockHeader);
+        if (target == 0) {
+            revert Errors.BlockHeaderOracle_InvalidTargetNBits();
+        }
+        uint256 quotient = BASE_DIFFICULTY_TARGET / target;
+        return quotient > threshold || (quotient == threshold && BASE_DIFFICULTY_TARGET % target != 0);
     }
 
     function swap(uint256[11] memory array, uint256 i, uint256 j) internal pure {

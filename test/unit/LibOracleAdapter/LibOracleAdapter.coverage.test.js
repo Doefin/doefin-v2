@@ -211,7 +211,7 @@ describe("LibOracleAdapter — coverage", function () {
   // ──────────────────────────────────────────────────────────────────────
   describe("_resolveDifficultyThresholdQuestion", function () {
     it("reports the NO outcome when actual difficulty does not exceed the threshold", async function () {
-      const CURRENT_HEIGHT = 1000;
+      const CURRENT_HEIGHT = 10000; // past the first 2016-block period, which no market can target
       const TARGET = CURRENT_HEIGHT - 6; // question settles at TARGET + SETTLEMENT_DELAY
       await harness.setOracleState(CURRENT_HEIGHT, 0);
       // Latest header — only needed so settleCondition can read a timestamp.

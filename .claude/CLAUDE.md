@@ -102,8 +102,15 @@ the match type is determined per maker.
   `FEE_KIND_RESOLUTION`. Since SCRUM-214 (CTF-004/007) it is capped at 500 bps
   (`AdminConfigFacet.MAX_RESOLUTION_FEE_BPS`), snapshotted per condition at resolution
   (`acs.resolutionFeeAtResolution`; conditions resolved before the snapshot existed read the
-  live rate), charged on a root full-set merge of a resolved condition as well as on
+  live rate), charged on a full-set merge of a resolved condition as well as on
   redemption, and zero for a condition voided by the owner (`voidCondition`).
+- **Nested positions (DOE-06, SCRUM-492):** redeeming or merging into a parent position books the
+  fee in `acs.accruedPositionFees[parentPositionId]`, in units of that position — never in
+  `accruedFees`, because the parent can still lose. After the parent resolves,
+  `ConditionalTokensFacet.collectPositionFees` turns it into `accruedFees` (root, anyone) or moves it
+  to the next parent (nested, owner only: collection ids can be reached through made-up parents, so
+  never trust a caller-supplied `parentCollectionId` for protocol-owned claims). `FeeAccrued` is
+  emitted only when the fee becomes collateral.
 
 ### Storage (EIP-7201 namespaced — SCRUM-229)
 

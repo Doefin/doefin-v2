@@ -32,6 +32,10 @@ contract LibPositionRegistryHarness {
         return LibPositionRegistry.getComplement(positionId);
     }
 
+    function tryGetComplement(uint256 positionId) external view returns (bool, uint256) {
+        return LibPositionRegistry.tryGetComplement(positionId);
+    }
+
     function getConditionId(uint256 positionId) external view returns (bytes32) {
         return LibPositionRegistry.getConditionId(positionId);
     }

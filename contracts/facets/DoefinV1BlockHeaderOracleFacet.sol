@@ -71,6 +71,9 @@ contract DoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
      *      every later header is checked against it, so whoever seeds the oracle defines it.
      *      The seed's timestamps are recorded in `blockHeightToTimestamp` so the median-time
      *      and retarget rules can read them.
+     * @custom:security DOE-02 — a seed that does not contain the first block of the tip's 2016-block
+     *      difficulty period must be followed by {recordPeriodStart}. Without that timestamp the
+     *      first period boundary cannot be verified and the oracle stops there.
      * @custom:gas High initial cost due to 17 block header storage writes
      */
     function initializeBlockHeaderOracle(LibDoefinStorage.BlockHeader[] calldata initialBlockHistory, uint256 initialBlockHeight) external {
@@ -107,6 +110,40 @@ contract DoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
 
         ds.blockHeaderOracleStorage.nextBlockIndex = 0;
         ds.blockHeaderOracleStorage.currentBlockHeight = initialBlockHeight + LibDoefinStorage.NUM_OF_BLOCK_HEADERS - 1;
+    }
+
+    /// @inheritdoc IDoefinBlockHeaderOracle
+    /// @dev DOE-02: a seed of 17 headers rarely contains the first block of its difficulty period,
+    ///      whose timestamp Bitcoin's retarget rule needs at the next boundary. The header must carry
+    ///      the period's nBits (compared with a stored header of the same period) and valid proof of
+    ///      work for it. The 80-byte header does not contain its height, so the contract cannot prove
+    ///      that the header belongs to `blockNumber`: check the hash for that height against
+    ///      independent sources before sending. The record is write-once, so a period start the
+    ///      oracle observed itself can never be replaced.
+    function recordPeriodStart(LibDoefinStorage.BlockHeader calldata periodStartHeader) external {
+        LibDiamond.enforceIsContractOwner();
+        LibDoefinStorage.AppStorage storage ds = LibDoefinStorage.appStorage();
+
+        uint256 height = periodStartHeader.blockNumber;
+        uint256 tip = ds.blockHeaderOracleStorage.currentBlockHeight;
+        if (tip == 0 || height > tip || height % BlockHeaderUtils.DIFFICULTY_ADJUSTMENT_INTERVAL != 0) {
+            revert Errors.BlockHeaderOracle_InvalidPeriodStart();
+        }
+        if (ds.oracleAdapterStorage.blockHeightToTimestamp[height] != 0) {
+            revert Errors.BlockHeaderOracle_PeriodStartAlreadyRecorded();
+        }
+
+        // nBits is constant inside a period, so any stored header of the same period gives its value.
+        uint256 lastOfPeriod = height + BlockHeaderUtils.DIFFICULTY_ADJUSTMENT_INTERVAL - 1;
+        uint32 periodBits = LibDoefinBlockHeaderOracle.getBlockHeaderByNumber(lastOfPeriod < tip ? lastOfPeriod : tip).nBits;
+        if (periodStartHeader.nBits != periodBits) revert Errors.BlockHeaderOracle_UnexpectedDifficulty();
+
+        LibDoefinStorage.BlockHeader memory header = periodStartHeader;
+        header.blockHash = BlockHeaderUtils.calculateBlockHash(header);
+        if (!BlockHeaderUtils.meetsOwnTarget(header)) revert Errors.BlockHeaderOracle_InvalidBlockHash();
+
+        ds.oracleAdapterStorage.blockHeightToTimestamp[height] = header.timestamp;
+        emit Events.PeriodStartRecorded(height, header.blockHash, header.timestamp);
     }
 
     /// @inheritdoc IDoefinBlockHeaderOracle
@@ -147,6 +184,7 @@ contract DoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
     ///      work of the stored blocks above `f`
     /// @custom:reverts BlockHeaderOracle_PrevBlockHashMismatch, BlockHeaderOracle_InvalidTimestamp,
     ///      BlockHeaderOracle_TimestampTooNew, BlockHeaderOracle_UnexpectedDifficulty,
+    ///      BlockHeaderOracle_PeriodStartMissing, BlockHeaderOracle_MissingAncestorTimestamp,
     ///      BlockHeaderOracle_InvalidTargetNBits or BlockHeaderOracle_InvalidBlockHash from
     ///      `_verifyBlockHeader` on any header of the batch
     function submitBatchBlocks(LibDoefinStorage.BlockHeader[] calldata newBlockHeaders) external {
@@ -194,15 +232,23 @@ contract DoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
      *      and rewritten on a reorg replay — instead of the last 11 ring slots. After a rewind of
      *      depth >= 7 those slots wrapped into the orphaned branch, so the median was taken over the
      *      wrong blocks and a canonical replacement chain could be rejected.
+     * @dev DOE-05: all 11 timestamps must be recorded. A height before the seed read as zero and
+     *      pulled the median down, so a replay over the first seeded blocks could accept a timestamp
+     *      Bitcoin rejects. A replacement branch can therefore start at the 12th seeded block at the
+     *      earliest; seed the oracle behind Bitcoin's tip so that no realistic reorg reaches that far.
+     * @custom:reverts BlockHeaderOracle_MissingAncestorTimestamp if one of the 11 is not recorded
      */
     function _medianTimePast(uint256 height) internal view returns (uint256) {
         LibDoefinStorage.AppStorage storage ds = LibDoefinStorage.appStorage();
+        if (height < LibDoefinStorage.NUM_OF_TIMESTAMPS) revert Errors.BlockHeaderOracle_MissingAncestorTimestamp(0);
         // Solidity zero-initializes fixed-size memory arrays; the loop below fills every
         // slot deterministically before `BlockHeaderUtils.median` reads any element.
         // slither-disable-next-line uninitialized-local
         uint256[11] memory timestamps;
-        for (uint256 i = 0; i < 11 && i < height; ++i) {
-            timestamps[i] = ds.oracleAdapterStorage.blockHeightToTimestamp[height - 1 - i];
+        for (uint256 i = 0; i < 11; ++i) {
+            uint256 timestamp = ds.oracleAdapterStorage.blockHeightToTimestamp[height - 1 - i];
+            if (timestamp == 0) revert Errors.BlockHeaderOracle_MissingAncestorTimestamp(height - 1 - i);
+            timestamps[i] = timestamp;
         }
         return BlockHeaderUtils.median(timestamps);
     }
@@ -314,11 +360,13 @@ contract DoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
     /**
      * @dev Bitcoin's difficulty rule. Inside a 2016-block period nBits must equal the parent's.
      *      At a period boundary it must equal `CalculateNextWorkRequired` over the closing period,
-     *      whose first timestamp is read from `blockHeightToTimestamp`. That record exists for every
-     *      boundary the oracle has run across a full period; when it does not (the first boundary
-     *      after initialising mid-period) the new target is held within Bitcoin's 4x clamp instead.
+     *      whose first timestamp is read from `blockHeightToTimestamp`. The oracle records it for every
+     *      period it has followed from the start; after a mid-period seed the owner supplies it with
+     *      {recordPeriodStart}. Without it the boundary is refused (DOE-02): Bitcoin's 4x clamp alone
+     *      let a single mined header choose the difficulty of the whole next period.
      * @custom:reverts BlockHeaderOracle_UnexpectedDifficulty if nBits is not the required value
-     * @custom:reverts BlockHeaderOracle_InvalidTargetNBits if either nBits is not a valid encoding
+     * @custom:reverts BlockHeaderOracle_PeriodStartMissing if the closing period's first timestamp is unknown
+     * @custom:reverts BlockHeaderOracle_InvalidTargetNBits if the parent's nBits is not a valid encoding
      */
     function _verifyDifficulty(
         LibDoefinStorage.BlockHeader memory prevBlockHeader,
@@ -330,20 +378,17 @@ contract DoefinV1BlockHeaderOracle is IDoefinBlockHeaderOracle {
             return;
         }
 
-        uint256 prevTarget = BlockHeaderUtils.decodeCompactStrict(prevBlockHeader.nBits);
-        uint256 periodStartTime = LibDoefinStorage.appStorage().oracleAdapterStorage.blockHeightToTimestamp[
-            height - BlockHeaderUtils.DIFFICULTY_ADJUSTMENT_INTERVAL
-        ];
-        if (periodStartTime != 0) {
-            uint256 expected = BlockHeaderUtils.nextPeriodTarget(prevTarget, periodStartTime, prevBlockHeader.timestamp);
-            if (newBlockHeader.nBits != BlockHeaderUtils.encodeCompact(expected)) {
-                revert Errors.BlockHeaderOracle_UnexpectedDifficulty();
-            }
-        } else {
-            uint256 newTarget = BlockHeaderUtils.decodeCompactStrict(newBlockHeader.nBits);
-            if (newTarget < prevTarget / 4 || newTarget / 4 > prevTarget) {
-                revert Errors.BlockHeaderOracle_UnexpectedDifficulty();
-            }
+        uint256 periodStart = height - BlockHeaderUtils.DIFFICULTY_ADJUSTMENT_INTERVAL;
+        uint256 periodStartTime = LibDoefinStorage.appStorage().oracleAdapterStorage.blockHeightToTimestamp[periodStart];
+        if (periodStartTime == 0) revert Errors.BlockHeaderOracle_PeriodStartMissing(periodStart);
+
+        uint256 expected = BlockHeaderUtils.nextPeriodTarget(
+            BlockHeaderUtils.decodeCompactStrict(prevBlockHeader.nBits),
+            periodStartTime,
+            prevBlockHeader.timestamp
+        );
+        if (newBlockHeader.nBits != BlockHeaderUtils.encodeCompact(expected)) {
+            revert Errors.BlockHeaderOracle_UnexpectedDifficulty();
         }
     }
 

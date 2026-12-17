@@ -120,6 +120,14 @@ async function main() {
         }
         console.log("   Timestamp:", new Date(timestampValue * 1000).toISOString());
         
+        // The next 2016-block boundary needs the timestamp of the current period's first block (DOE-02).
+        const periodStart = newBlockHeight.toNumber() - (newBlockHeight.toNumber() % 2016);
+        const oracleAdapter = await ethers.getContractAt("IOracleAdapter", DIAMOND_ADDRESS);
+        if ((await oracleAdapter.getBlockTimestamp(periodStart)).isZero()) {
+            console.warn(`\n⚠️ ACTION REQUIRED: the seed does not contain block ${periodStart}, the first block of the current difficulty period.`);
+            console.warn(`   Call recordPeriodStart() as the owner with that header, or the oracle stops at block ${periodStart + 2016}.`);
+        }
+
         console.log("\n🎉 Block Header Oracle initialization complete!");
         console.log("\n📋 Summary:");
         console.log(`   Oracle initialized with blocks: ${firstBlock.blockNumber} to ${lastBlock.blockNumber}`);

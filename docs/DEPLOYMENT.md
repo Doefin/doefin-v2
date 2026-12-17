@@ -130,7 +130,20 @@ npx hardhat run scripts/admin-scripts/initializeOracle.js --network NETWORK_NAME
 **Required Data:**
 - 17 consecutive Bitcoin block headers
 - Starting block height
-- Current difficulty value
+- The first block header of the 2016-block difficulty period the last seeded block is in, unless it is one of the 17
+
+**Seed behind Bitcoin's tip.** Choose 17 headers that end at least 6 blocks below the current tip and
+submit the rest as normal. The oracle has no timestamps for the blocks before the seed, so it refuses a
+reorg that replaces one of the first 11 seeded blocks (`BlockHeaderOracle_MissingAncestorTimestamp`).
+Right after seeding that still leaves room for a 6-block reorg; every block submitted adds one more.
+
+**Record the period start.** Let `last` be the height of the last seeded block, not Bitcoin's tip. If the
+17 headers do not contain the first block of its period (height `last - last % 2016`), the owner must also
+call `recordPeriodStart(header)` with that block, with `blockNumber` set to its height, before the blocks
+up to the tip are submitted. Bitcoin's retarget rule needs its timestamp, and the oracle
+refuses the next difficulty boundary (`BlockHeaderOracle_PeriodStartMissing`) until it is recorded.
+The contract checks the header's nBits and proof of work but cannot prove its height, and the record
+cannot be changed afterwards, so compare the block hash for that height across independent sources first.
 
 ### 3. Configure Access Control
 

@@ -7,6 +7,7 @@ pragma solidity ^0.8.20;
 import {Errors} from "./Errors.sol";
 import {Events} from "./Events.sol";
 import {LibDoefinStorage} from "./LibDoefinStorage.sol";
+import {LibQuestionStorage} from "./LibQuestionStorage.sol";
 import {BlockHeaderUtils} from "./BlockHeaderUtils.sol";
 import {LibCTFCondition} from "./LibCTFCondition.sol";
 
@@ -36,6 +37,54 @@ library LibOracleAdapter {
         }
     }
 
+    /// @dev DOE-13 — record when the condition's outcome becomes public and where its question waits.
+    /// @param cutoffBlock Height whose header decides the outcome
+    /// @param settlementBlock Height at which the question resolves (> `cutoffBlock`)
+    function _recordQuestion(
+        bytes32 conditionId,
+        LibDoefinStorage.QuestionType questionType,
+        uint256 cutoffBlock,
+        uint256 settlementBlock
+    ) private {
+        if (settlementBlock > type(uint64).max) revert Errors.ValueOutOfRange();
+        LibQuestionStorage.questionStorage().records[conditionId] = LibQuestionStorage.QuestionRecord({
+            tradingCutoffBlock: uint64(cutoffBlock),
+            settlementBlock: uint64(settlementBlock),
+            questionType: questionType
+        });
+    }
+
+    /// @notice Height whose header decides the difficulty at `targetBlockHeight`: the last block of the
+    ///         2016-block period before the one that contains it.
+    /// @dev Bitcoin computes a period's difficulty from the previous period's first and last
+    ///      timestamps. Creation refuses a target whose period has begun (ORC-006), so the target's
+    ///      period index is at least 1 and the subtraction cannot underflow.
+    function _difficultyDecidingBlock(uint256 targetBlockHeight) private pure returns (uint256) {
+        return targetBlockHeight - (targetBlockHeight % BlockHeaderUtils.DIFFICULTY_ADJUSTMENT_INTERVAL) - 1;
+    }
+
+    /**
+     * @notice Reverts once the header that decides the condition's outcome has been accepted
+     * @dev DOE-13 trading cutoff. Policy, enforced for every order of `matchOrders` and `fillOrder`:
+     *        - DifficultyThreshold / DifficultyRange: the last block of the period before the target's;
+     *        - MiningDuration: the end block, `startBlockHeight + blockCount`;
+     *        - no cutoff for conditions without a question record (created with an external resolver,
+     *          or before this rule existed).
+     *      The cutoff applies to settlement, whenever the orders were agreed: the Diamond cannot
+     *      verify an off-chain matching time, so a match not settled by then is refused. It follows
+     *      the ORACLE's height, which lags Bitcoin. The operator must stop matching earlier, at a
+     *      margin before the deciding block; this check is the backstop.
+     * @param conditionId The condition the order trades
+     * @custom:reverts TradingCutoffReached if the oracle has reached the deciding block
+     */
+    function enforceTradingOpen(bytes32 conditionId) internal view {
+        uint256 cutoffBlock = LibQuestionStorage.questionStorage().records[conditionId].tradingCutoffBlock;
+        if (cutoffBlock == 0) return;
+        if (LibDoefinStorage.appStorage().blockHeaderOracleStorage.currentBlockHeight >= cutoffBlock) {
+            revert Errors.TradingCutoffReached(conditionId, cutoffBlock);
+        }
+    }
+
     /// @notice Create a DifficultyThreshold question
     /// @param questionId Unique question identifier
     /// @param conditionId Associated CTF condition ID
@@ -48,6 +97,12 @@ library LibOracleAdapter {
         uint256 settlementBlock = targetBlockHeight + LibDoefinStorage.SETTLEMENT_DELAY;
 
         _enforceSettlementCapacity(ds, settlementBlock);
+        _recordQuestion(
+            conditionId,
+            LibDoefinStorage.QuestionType.DifficultyThreshold,
+            _difficultyDecidingBlock(targetBlockHeight),
+            settlementBlock
+        );
 
         // Register question
         ds.oracleAdapterStorage.blockToThresholdQuestions[settlementBlock].push(
@@ -80,8 +135,15 @@ library LibOracleAdapter {
         // Apply settlement delay
         uint256 settlementBlock = targetBlockHeight + LibDoefinStorage.SETTLEMENT_DELAY;
 
-        // Register question
         _enforceSettlementCapacity(ds, settlementBlock);
+        _recordQuestion(
+            conditionId,
+            LibDoefinStorage.QuestionType.DifficultyRange,
+            _difficultyDecidingBlock(targetBlockHeight),
+            settlementBlock
+        );
+
+        // Register question
         ds.oracleAdapterStorage.blockToRangeQuestions[settlementBlock].push(
             LibDoefinStorage.DifficultyRangeQuestion({
                 questionId: questionId,
@@ -160,6 +222,7 @@ library LibOracleAdapter {
         uint256 settlementBlock = endBlockHeight + LibDoefinStorage.SETTLEMENT_DELAY;
 
         _enforceSettlementCapacity(ds, settlementBlock);
+        _recordQuestion(conditionId, LibDoefinStorage.QuestionType.MiningDuration, endBlockHeight, settlementBlock);
 
         // Register question
         ds.oracleAdapterStorage.blockToDurationQuestions[settlementBlock].push(
@@ -188,6 +251,55 @@ library LibOracleAdapter {
             settlementBlock,
             msg.sender
         );
+    }
+
+    // ========================================
+    // QUESTION REMOVAL
+    // ========================================
+
+    /**
+     * @notice Take the question of a condition the owner has just voided out of its settlement queue
+     * @dev DOE-09: a voided question stayed queued until its settlement block and held one of the
+     *      MAX_QUESTIONS_PER_SETTLEMENT_BLOCK places there. It counts as resolved, exactly as when
+     *      settlement skips it, so created == resolved + pending still holds (INV-ORC-4).
+     * @dev The queue is found through the condition's question record. A condition without one (no
+     *      oracle question, or created before the record existed) is left alone: its question, if
+     *      any, is skipped at settlement as before.
+     * @param conditionId The voided condition
+     */
+    function removeVoidedQuestion(bytes32 conditionId) internal {
+        LibQuestionStorage.QuestionRecord memory record = LibQuestionStorage.questionStorage().records[conditionId];
+        if (record.settlementBlock == 0) return;
+
+        LibDoefinStorage.OracleAdapterStorage storage oas = LibDoefinStorage.appStorage().oracleAdapterStorage;
+        if (record.questionType == LibDoefinStorage.QuestionType.DifficultyThreshold) {
+            LibDoefinStorage.DifficultyThresholdQuestion[] storage queue = oas.blockToThresholdQuestions[record.settlementBlock];
+            for (uint256 i = 0; i < queue.length; ++i) {
+                if (queue[i].conditionId != conditionId) continue;
+                if (i != queue.length - 1) queue[i] = queue[queue.length - 1];
+                queue.pop();
+                oas.totalQuestionsResolved++;
+                return;
+            }
+        } else if (record.questionType == LibDoefinStorage.QuestionType.DifficultyRange) {
+            LibDoefinStorage.DifficultyRangeQuestion[] storage queue = oas.blockToRangeQuestions[record.settlementBlock];
+            for (uint256 i = 0; i < queue.length; ++i) {
+                if (queue[i].conditionId != conditionId) continue;
+                if (i != queue.length - 1) queue[i] = queue[queue.length - 1];
+                queue.pop();
+                oas.totalQuestionsResolved++;
+                return;
+            }
+        } else {
+            LibDoefinStorage.MiningDurationQuestion[] storage queue = oas.blockToDurationQuestions[record.settlementBlock];
+            for (uint256 i = 0; i < queue.length; ++i) {
+                if (queue[i].conditionId != conditionId) continue;
+                if (i != queue.length - 1) queue[i] = queue[queue.length - 1];
+                queue.pop();
+                oas.totalQuestionsResolved++;
+                return;
+            }
+        }
     }
 
     // ========================================
@@ -281,12 +393,10 @@ library LibOracleAdapter {
     /// @param question The question to resolve
     function _resolveDifficultyThresholdQuestion(LibDoefinStorage.DifficultyThresholdQuestion storage question) private {
         if (_skipIfResolved(question.conditionId)) return; // CTF-005: e.g. voided by the owner
-        // Get actual difficulty at target block
-        uint256 actualDifficulty = _getBlockDifficulty(question.targetBlockHeight);
 
-        // Determine outcome: [0] = No (≤ threshold), [1] = Yes (> threshold)
+        // Determine outcome: [0] = No (≤ threshold), [1] = Yes (> threshold), on the exact difficulty (DOE-03)
         uint256[] memory payouts = new uint256[](2);
-        if (actualDifficulty > question.threshold) {
+        if (BlockHeaderUtils.exceedsDifficulty(_getBlockHeaderByNumber(question.targetBlockHeight), question.threshold)) {
             payouts[0] = 0;
             payouts[1] = 1;
         } else {
@@ -490,7 +600,9 @@ library LibOracleAdapter {
         revert Errors.OracleAdapter_BlockNotFoundForTimestamp();
     }
 
-    /// @notice Get difficulty of a block at specific height
+    /// @notice Get difficulty of a block at specific height, rounded down to an integer
+    /// @dev Enough for range markets: the exact value is in [b, c) for integer bounds exactly when
+    ///      its integer part is. Thresholds compare with `BlockHeaderUtils.exceedsDifficulty`.
     /// @param blockHeight The block height
     /// @return The difficulty value
     function _getBlockDifficulty(uint256 blockHeight) private view returns (uint256) {

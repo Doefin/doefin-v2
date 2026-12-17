@@ -36,16 +36,28 @@ contract ConditionalTokensFacet is IConditionalTokens {
      * @param oracle The address authorized to resolve this condition
      * @param questionId Unique identifier for the question being asked
      * @param outcomeSlotCount Number of possible outcomes (must be >= 2)
-     * @custom:emits ConditionPreparation with condition details
+     * @custom:emits ConditionPreparation and ConditionCreated (empty metadata URI)
      * @custom:reverts NotContractOwner if caller is not contract owner
      * @custom:security Owner-only access prevents spam conditions
      * @custom:note Condition must be resolved by the specified oracle to enable redemptions
+     * @custom:note DOE-04 — writes the same managed record as ConditionManagerFacet.createCondition,
+     *      so orders on the condition settle and it can be cancelled and voided.
      */
     function prepareCondition(address oracle, bytes32 questionId, uint8 outcomeSlotCount) external override {
         LibDiamond.enforceIsContractOwner();
         bytes32 conditionId = LibCTFCondition.prepareCondition(oracle, questionId, outcomeSlotCount);
 
+        LibDoefinStorage.appStorage().conditionalTokens.conditions[conditionId] = LibDoefinStorage.Condition({
+            oracle: oracle,
+            questionId: questionId,
+            outcomeSlotCount: outcomeSlotCount,
+            metadataURI: "",
+            active: true,
+            creator: msg.sender
+        });
+
         emit Events.ConditionPreparation(conditionId, oracle, questionId, outcomeSlotCount);
+        emit Events.ConditionCreated(conditionId, oracle, questionId, outcomeSlotCount, "", msg.sender);
     }
 
     /**
@@ -69,7 +81,7 @@ contract ConditionalTokensFacet is IConditionalTokens {
         }
 
         // CTF-006: a cancelled managed condition is settled by the owner (voidCondition), not by
-        // its resolver. Conditions prepared without metadata (creator == 0) are unaffected.
+        // its resolver. A condition with no record (creator == 0: prepared before DOE-04) is unaffected.
         if (payouts.length > 0 && payouts.length <= type(uint8).max) {
             bytes32 conditionId = LibCTHelpers.getConditionId(msg.sender, questionId, uint8(payouts.length));
             LibDoefinStorage.Condition storage cond = LibDoefinStorage.appStorage().conditionalTokens.conditions[conditionId];
@@ -147,13 +159,18 @@ contract ConditionalTokensFacet is IConditionalTokens {
      * @param indexSets Array of outcome index sets representing positions to redeem
      * @custom:emits PayoutRedemption with redemption details
      * @custom:emits PayoutRedemptionFeePaid if resolution fee applied
-     * @custom:emits PayoutRedeemedToParentPosition for parent collection redemptions
+     * @custom:emits PayoutRedeemedToParentPosition (net of the fee) for parent collection redemptions
+     * @custom:emits PositionFeeAccrued if a resolution fee applied to a parent collection redemption
      * @custom:reverts ConditionNotResolved if condition hasn't been resolved
      * @custom:reverts ConditionNotPrepared if condition was never prepared
      * @custom:reverts InvalidIndexSet if index set is invalid
      * @custom:security Reentrancy protection on external token transfers
      * @custom:note Resolution fees are deducted from payout amount
      * @custom:gas Cost scales with number of position types being redeemed
+     * @custom:note DOE-21 — each position's payout is rounded down, so a payout vector that does not
+     *      divide the balance loses less than one raw unit (0.000001 of a 6-decimal token) per redeemed
+     *      position. Rounding down is deliberate: rounding up could pay out more than the collateral
+     *      held. The remainder stays in the Diamond. A winner-takes-all payout has no remainder.
      */
     function redeemPositions(
         address collateralToken,
@@ -199,13 +216,44 @@ contract ConditionalTokensFacet is IConditionalTokens {
             if (parentCollectionId == bytes32(0)) {
                 _handlePayoutTransfer(collateralToken, msg.sender, totalPayout, LibCTFCondition.resolutionFeeBps(conditionId));
             } else {
-                uint256 parentPosId = LibCTHelpers.getPositionId(collateralToken, parentCollectionId);
-                LibERC1155._mint(msg.sender, parentPosId, totalPayout, "");
-                emit Events.PayoutRedeemedToParentPosition(msg.sender, collateralToken, parentCollectionId, conditionId, parentPosId, totalPayout);
+                (uint256 parentPosId, uint256 net) =
+                    LibCTFCondition._payToParentPosition(msg.sender, collateralToken, parentCollectionId, conditionId, totalPayout);
+                emit Events.PayoutRedeemedToParentPosition(msg.sender, collateralToken, parentCollectionId, conditionId, parentPosId, net);
             }
         }
 
         emit Events.PayoutRedemption(msg.sender, collateralToken, parentCollectionId, conditionId, indexSets, totalPayout);
+    }
+
+    /**
+     * @notice Converts the resolution fee booked in a position once that position's condition resolves.
+     * @dev DOE-06 — it only moves value inside the fee bank, to the collateral balance swept by
+     *      AdminConfigFacet.withdrawFees (root) or to the parent position (nested).
+     * @dev Anyone may collect a root position. A nested one is owner-only, because collection ids are
+     *      points that add up: for any resolved condition a caller can compute a parent that leads to
+     *      the same position, and naming a losing outcome there would erase the claim. With no parent
+     *      the condition and index set are fixed by the hash, so a root position has only one route.
+     * @param collateralToken The collateral token behind the position
+     * @param parentCollectionId The parent collection of the position (0x0 for a root position)
+     * @param conditionId The resolved condition of the position
+     * @param indexSet The outcome index set of the position
+     * @return payout Units credited (0 if the position lost)
+     * @custom:emits PositionFeeCollected; FeeAccrued (root) or PositionFeeAccrued (nested) if it paid
+     * @custom:reverts NotContractOwner (nested), ConditionNotResolved, InvalidIndexSet, ZeroAmount
+     */
+    function collectPositionFees(
+        address collateralToken,
+        bytes32 parentCollectionId,
+        bytes32 conditionId,
+        uint256 indexSet
+    ) external override returns (uint256 payout) {
+        if (parentCollectionId != bytes32(0)) LibDiamond.enforceIsContractOwner();
+        return LibCTFCondition._collectPositionFees(collateralToken, parentCollectionId, conditionId, indexSet);
+    }
+
+    /// @notice Resolution fees booked in `positionId`, in units of that position (DOE-06).
+    function getAccruedPositionFees(uint256 positionId) external view override returns (uint256) {
+        return LibAdminConfigStorage.adminConfigStorage().accruedPositionFees[positionId];
     }
 
     /**

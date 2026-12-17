@@ -1,0 +1,42 @@
+{
+  "description": "Bitcoin mainnet headers 689476-689478: continues blocks-689438-689475.json to the settlement height (target + 6) of a market on 689472.",
+  "source": "https://mempool.space/api/block-height/{height} -> hash; https://mempool.space/api/block/{hash}/header -> raw 80-byte header",
+  "fetchedAt": "2026-12-15",
+  "verification": "every blockHash re-derived by double-SHA256 of rawHeader and equal to mempool.space's hash for that height; every header meets its OWN nBits target (Bitcoin rule)",
+  "count": 3,
+  "blocks": [
+    {
+      "prevBlockHash": "0x00000000000000000002188697ecb71653c918a2bec8e5eba737343f9215bb2d",
+      "merkleRootHash": "0x7daa3092914d573fb95733bd13a309230290dc244df3248512a9e1f2e884280f",
+      "blockHash": "0x00000000000000000008245d3e881b4570a37a3d8a96f5d3ce9ad134fec8d960",
+      "blockNumber": 689476,
+      "version": 536870916,
+      "timestamp": 1625297475,
+      "nBits": 387160270,
+      "nonce": 264470731,
+      "rawHeader": "040000202dbb15923f3437a7ebe5c8bea218c95316b7ec978618020000000000000000000f2884e8f2e1a9128524f34d24dc90022309a313bd3357b93f574d919230aa7d4312e060ce981317cb80c30f"
+    },
+    {
+      "prevBlockHash": "0x00000000000000000008245d3e881b4570a37a3d8a96f5d3ce9ad134fec8d960",
+      "merkleRootHash": "0xe63808ed1e78f2ca11ff32ce1c3dbf75b4f327e9aea84ee51403afce95480ce3",
+      "blockHash": "0x00000000000000000006a5f2777f289caaea599414c926ff5357a4a2aeb22a20",
+      "blockNumber": 689477,
+      "version": 536928260,
+      "timestamp": 1625298280,
+      "nBits": 387160270,
+      "nonce": 777453390,
+      "rawHeader": "04e0002060d9c8fe34d19aced3f5968a3d7aa370451b883e5d2408000000000000000000e30c4895ceaf0314e54ea8aee927f3b475bf3d1cce32ff11caf2781eed0838e66815e060ce9813174eff562e"
+    },
+    {
+      "prevBlockHash": "0x00000000000000000006a5f2777f289caaea599414c926ff5357a4a2aeb22a20",
+      "merkleRootHash": "0xa0cc0518cf1f788f05453c37b60fa0140da526228aff54863b5819091b34557a",
+      "blockHash": "0x000000000000000000079e5c6af50037ff0b8c2b052afc9f3092267d1dcebc67",
+      "blockNumber": 689478,
+      "version": 1073733636,
+      "timestamp": 1625298488,
+      "nBits": 387160270,
+      "nonce": 598801297,
+      "rawHeader": "04e0ff3f202ab2aea2a45753ff26c9149459eaaa9c287f77f2a5060000000000000000007a55341b0919583b8654ff8a2226a50d14a00fb6373c45058f781fcf1805cca03816e060ce98131791fbb023"
+    }
+  ]
+}
