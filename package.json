@@ -24,6 +24,8 @@
     "upgrade:scrum559:baseSepolia": "npx hardhat clean && npx hardhat compile && npx hardhat run --no-compile scripts/upgrades/upgrade-scrum559-market-orders.js --network baseSepolia",
     "upgrade:scrum559:rehearse:sepolia": "npx hardhat clean && npx hardhat compile && npx hardhat run --no-compile scripts/upgrades/rehearse-scrum559-fork.js",
     "upgrade:scrum559:rollback:baseSepolia": "npx hardhat run scripts/upgrades/rollback-scrum559-market-orders.js --network baseSepolia",
+    "upgrade:scrum492:baseSepolia": "npx hardhat clean && npx hardhat compile && npx hardhat run --no-compile scripts/upgrades/upgrade-scrum492-certik-fixes.js --network baseSepolia",
+    "upgrade:scrum492:rehearse:sepolia": "npx hardhat clean && npx hardhat compile && npx hardhat run --no-compile scripts/upgrades/rehearse-scrum492-fork.js",
     "oracle:replay:baseSepolia": "npx hardhat run scripts/oracle-replay-batch.js --network baseSepolia",
     "oracle:replay:base": "npx hardhat run scripts/oracle-replay-batch.js --network base",
     "oracle:status:baseSepolia": "npx hardhat run scripts/oracle-status.js --network baseSepolia",
