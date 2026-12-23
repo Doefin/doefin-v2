@@ -22,7 +22,9 @@
  *   - the rollback built from the record restores the routing and the staleness limit exactly.
  *
  * Run:  npm run upgrade:scrum492-r2:rehearse:sepolia
- * Needs BASE_SEPOLIA_RPC_ENDPOINT. Forks a few blocks behind the live tip; FORK_BLOCK_NUMBER pins it.
+ * Needs BASE_SEPOLIA_RPC_ENDPOINT (an archive endpoint). Forks the block before the live cut
+ * (PRE_CUT_BLOCK) unless FORK_BLOCK_NUMBER says otherwise: after the cut the upgrade refuses, as it
+ * should. The fork runs at its own block time, so the oracle's tip is as old as it was then.
  * The pre-flight's MiningDuration scan reads the live chain at the fork block, the same state, so the
  * fork does not fetch ~4000 storage slots. Never sends anything to a live network and writes nothing
  * under deployments/: the record goes to a temp dir, is read back, then removed.
@@ -120,17 +122,22 @@ function listDeployments(dir = path.join(hre.config.paths.root, "deployments"), 
 const quantity = (slot) => "0x" + BigInt(slot).toString(16);
 const word = (value) => ethers.utils.hexZeroPad("0x" + BigInt(value).toString(16), 32);
 
-/** Fork Base Sepolia a few blocks behind its tip (or at FORK_BLOCK_NUMBER), running at the wall clock. */
+// The round-2 cut is live on Base Sepolia since block 75627821
+// (deployments/baseSepolia/scrum492-certik-round2-2026-12-23T17-37-13-889Z.json).
+const PRE_CUT_BLOCK = 75627820;
+
+/** Fork Base Sepolia at FORK_BLOCK_NUMBER, else at PRE_CUT_BLOCK, running at the fork block's own time. */
 async function forkBaseSepolia() {
   const rpc = process.env.BASE_SEPOLIA_RPC_ENDPOINT;
   if (!rpc) throw new Error("BASE_SEPOLIA_RPC_ENDPOINT is required to fork Base Sepolia");
   const live = new ethers.providers.StaticJsonRpcProvider(rpc);
   const { chainId } = await live.getNetwork();
   if (chainId !== BASE_SEPOLIA_CHAIN_ID) throw new Error(`BASE_SEPOLIA_RPC_ENDPOINT serves chain ${chainId}, expected ${BASE_SEPOLIA_CHAIN_ID}`);
-  const blockNumber = process.env.FORK_BLOCK_NUMBER ? Number(process.env.FORK_BLOCK_NUMBER) : (await live.getBlockNumber()) - 10;
+  const blockNumber = process.env.FORK_BLOCK_NUMBER ? Number(process.env.FORK_BLOCK_NUMBER) : PRE_CUT_BLOCK;
   await network.provider.request({ method: "hardhat_reset", params: [{ forking: { jsonRpcUrl: rpc, blockNumber } }] });
-  const now = Math.floor(Date.now() / 1000);
-  if (now > (await ethers.provider.getBlock("latest")).timestamp) await network.provider.send("evm_setNextBlockTimestamp", [now]);
+  // Not the wall clock: on a fork days old the oracle's tip would look days stale, and the
+  // staleness-gated creations before the cut (DOE-23, DOE-27) would fail for that reason alone.
+  await network.provider.send("evm_setNextBlockTimestamp", [(await ethers.provider.getBlock("latest")).timestamp + 1]);
   await network.provider.send("evm_mine");
   return { blockNumber, live };
 }
@@ -294,7 +301,7 @@ async function main() {
   const endToEnd = [
     ["the receiver selectors are no longer routed", "looks applied already", () => ownerCutter.diamondCut([{ facetAddress: Z, action: FacetCutAction.Remove, functionSelectors: REMOVED.map((s) => s.selector) }], Z, "0x").then((t) => t.wait())],
     [`a facet the cut leaves in place (NonceManagerFacet ${nonceManagerAddress}) runs other code`, "do not run this build's code", async () => network.provider.send("hardhat_setCode", [nonceManagerAddress, (await ethers.provider.getCode(nonceManagerAddress)) + "00"])],
-    ["a MiningDuration market is open (created now, on the live code)", "still open", async () => (await condMgr.connect(mm).createConditionWithMetadata(...durationArgs())).wait(), { blocks: 40 }],
+    ["a MiningDuration market is open (created now, on the live code)", "still to resolve", async () => (await condMgr.connect(mm).createConditionWithMetadata(...durationArgs())).wait(), { blocks: 40 }],
   ];
   for (const [label, needle, change, scan] of endToEnd) {
     await snapshotted(async () => {
@@ -308,6 +315,16 @@ async function main() {
       }
     });
   }
+  // The way out the refusal names: cancel the market and void it, then the pre-flight passes.
+  await snapshotted(async () => {
+    const args = durationArgs();
+    const [conditionId] = await condMgr.connect(mm).callStatic.createConditionWithMetadata(...args);
+    await (await condMgr.connect(mm).createConditionWithMetadata(...args)).wait();
+    await (await condMgr.connect(mm).cancelCondition(conditionId)).wait();
+    await (await condMgr.connect(ownerSigner).voidCondition(conditionId)).wait();
+    const voided = await outcome(() => runUpgrade({ diamond: d, dryRun: true, scan: { blocks: 40 } }));
+    check(voided === "OK", `a MiningDuration market cancelled and voided no longer stops the pre-flight (${voided})`);
+  });
 
   // ---------------------------------------------------------------- the world
   section("World: traders, an operator holding positions, an outside ERC-1155 and a resolver wallet");
@@ -475,7 +492,8 @@ async function main() {
   check(rec.postCheck.ok === true, `record written and post-check passed (${rec.postCheck.notes.join("; ") || "no notes"})`);
   const cutSelector = cutter.interface.getSighash("diamondCut");
   const stalenessSelector = adminConfig.interface.getSighash("setMaxOracleStaleness");
-  check(rec.cutRoute === "safe" && Boolean(rec.safeTxHash) && rec.calls.join() === [cutSelector, stalenessSelector].join(), `the cut and setMaxOracleStaleness executed as one MultiSend through Safe ${ownerAddress} (${safeSummary}), gas ${cutGas[0]}`);
+  const expectedCalls = rec.maxOracleStaleness.setByThisCut ? [cutSelector, stalenessSelector] : [cutSelector];
+  check(rec.cutRoute === "safe" && Boolean(rec.safeTxHash) && rec.calls.join() === expectedCalls.join(), `the cut${rec.maxOracleStaleness.setByThisCut ? " and setMaxOracleStaleness" : " (the staleness limit was already the target)"} executed as one Safe transaction through ${ownerAddress} (${safeSummary}), gas ${cutGas[0]}`);
   const removes = rec.cut.filter((c) => c.action === "Remove");
   check(
     rec.cut.filter((c) => c.action === "Replace").length === FACETS.length && removes.length === 1 && removes[0].functionSelectors.sort().join() === REMOVED.map((s) => s.selector).sort().join() && rec.cut.every((c) => c.action !== "Add"),
@@ -561,7 +579,8 @@ async function main() {
     check(failing !== "OK" && routingDiff(routingAfterCut, await readRouting(loupe)).length === 0, `a MultiSend whose second call fails (NoChangeRequired) applies neither: the reverse cut did not land (${failing})`);
   });
   await snapshotted(async () => {
-    await safeClient.proposeAndExecute({ safeAddress: ownerAddress, transactions: [reverseTx, restoreStaleness(rec.maxOracleStaleness.before)] });
+    // Restore the limit only if the cut changed it: setting it to its current value reverts NoChangeRequired.
+    await safeClient.proposeAndExecute({ safeAddress: ownerAddress, transactions: [reverseTx, ...(rec.maxOracleStaleness.setByThisCut ? [restoreStaleness(rec.maxOracleStaleness.before)] : [])] });
     const routing = await readRouting(loupe);
     check(routingDiff(routingBefore, routing).length === 0 && (await loupe.facets()).length === facetCountBefore, `the reverse cut (${reverse.length} entries) restores the routing exactly: all ${Object.keys(routing).length} selectors, ${facetCountBefore} facets`);
     check((await adminConfig.getMaxOracleStaleness()) === rec.maxOracleStaleness.before, `and the staleness limit is back at ${rec.maxOracleStaleness.before} s`);
