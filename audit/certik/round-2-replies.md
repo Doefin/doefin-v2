@@ -8,7 +8,7 @@ unchanged. The ten new findings are below.
 
 Before pasting:
 
-- Fill in `<PR>` and `<MERGE>` once the round-2 PR is merged. The commit links work once the
+- Fill in `<MERGE>` once PR #44 is merged. The commit links work once the
   branch is pushed, and stay valid after a merge commit (not a squash).
 - DOE-01 and DOE-14 wait on the governance setup on Base Sepolia, and DOE-24 on the product decision
   (marked **DRAFT**). Do not paste them yet.
@@ -20,7 +20,7 @@ Status to select: **No status: overall comment**
 ```text
 Remediation for the Doefin findings (preliminary report of 9 December 2026).
 
-Code: https://github.com/Doefin/doefin-v2, branch dev. The fifteen findings carried over from the report of 4 December 2026 are fixed in PR #42 (merge commit af10a85fcb94a93db4dba2a6064e7bfb7e40a76f) and keep their earlier replies. The new findings are fixed in PR <PR> (merge commit <MERGE>). Each finding's reply lists its commits.
+Code: https://github.com/Doefin/doefin-v2, branch dev. The fifteen findings carried over from the report of 4 December 2026 are fixed in PR #42 (merge commit af10a85fcb94a93db4dba2a6064e7bfb7e40a76f) and keep their earlier replies. The new findings are fixed in PR #44 (merge commit <MERGE>). Each finding's reply lists its commits.
 
 Tests: every code fix has a regression test in test/audit/DOE-<id>-*.test.js. Where a test says [pre-fix: ...], we ran it against the code before the fix and it failed as described. The full Hardhat suite passes (1,126 tests).
 
