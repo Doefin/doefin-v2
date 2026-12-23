@@ -839,11 +839,12 @@ contract SettlementFacet is ISettlement {
     /**
      * @dev Operator direct fill — operator is the counterparty
      * @dev SCRUM-224 — `fee` is operator-supplied. `_validateFee` enforces the admin-set
-     *      max rate against the contract-derived `collateralAmount`; the explicit
-     *      `fee > collateralAmount` check generalises and replaces the SEC-003
-     *      `collateralAmount < fee` guard (the fee is deducted from `collateralAmount`,
-     *      so it is bounded by those proceeds and the `collateralAmount - fee`
-     *      subtraction cannot underflow).
+     *      max rate against the contract-derived `collateralAmount`.
+     * @dev DOE-16 — the user pays the fee the way {matchOrders} charges it. A buyer pays
+     *      `collateralAmount` to the operator and the fee on top; a seller receives
+     *      `collateralAmount - fee`, so a sell fee must not exceed `collateralAmount`
+     *      (FeeExceedsProceeds). Before, a buyer paid `collateralAmount` in all and the fee
+     *      came out of the operator's proceeds.
      * @custom:security SEC-003 — `collateralAmount` is floored by integer division; when
      *      `price * fillAmount < unit` it truncates to 0, which would hand the maker free
      *      position tokens for no payment — still rejected by the `collateralAmount == 0`
@@ -864,22 +865,16 @@ contract SettlementFacet is ISettlement {
         if (collateralAmount == 0) revert Errors.ZeroAmount();
 
         // SCRUM-224: validate the operator-supplied fee against the contract-derived
-        // collateral leg and the admin-set max rate. The fee is paid out of
-        // `collateralAmount`, so it must not exceed those proceeds.
+        // collateral leg and the admin-set max rate.
         _validateFee(fee, collateralAmount, maxFeeRateBps);
-        if (fee > collateralAmount) revert Errors.FeeExceedsProceeds();
-
-        // GAS-007: `collateralAmount - fee` is guarded by the `fee > collateralAmount`
-        // check above, so the subtraction cannot underflow.
-        uint256 netCollateral;
-        unchecked { netCollateral = collateralAmount - fee; }
 
         if (order.side == 0) {
             // Order is a buy: maker pays collateral to operator, operator gives position tokens.
+            // DOE-16: the full `collateralAmount`, with the fee on top, as in matchOrders.
             // `order.maker` is the maker of an EIP-712 order whose signature was verified
             // upstream in `fillOrder`. Signature authorizes the spend (Polymarket V2 pattern).
             // slither-disable-next-line arbitrary-send-erc20
-            IERC20(order.collateralToken).safeTransferFrom(order.maker, msg.sender, netCollateral);
+            IERC20(order.collateralToken).safeTransferFrom(order.maker, msg.sender, collateralAmount);
             // SCRUM-236: the fee leg pulls collateral from the maker INTO the Diamond
             // (NOT to the operator) and credits `accruedFees`. The operator is still
             // never a fee sink — INV-FEE-3 strengthened.
@@ -894,6 +889,11 @@ contract SettlementFacet is ISettlement {
             LibERC1155.safeTransferFrom(address(this), msg.sender, order.maker, uint256(order.positionId), fillAmount, "");
         } else {
             // Order is a sell: maker gives position tokens, operator pays collateral.
+            // The seller's fee comes out of its proceeds, so it must not exceed them; that
+            // check also keeps the unchecked subtraction from underflowing (GAS-007).
+            if (fee > collateralAmount) revert Errors.FeeExceedsProceeds();
+            uint256 netCollateral;
+            unchecked { netCollateral = collateralAmount - fee; }
             // The operator-side transfers (`msg.sender` is `from`) are not arbitrary —
             // `msg.sender` is the authenticated operator; no suppression needed.
             LibERC1155.safeTransferFrom(address(this), order.maker, msg.sender, uint256(order.positionId), fillAmount, "");
