@@ -148,7 +148,7 @@ Status to select: **Resolved**
 ```text
 Resolved as recommended.
 
-cancelCondition reverts ConditionAlreadyResolved when the condition has a payout denominator. The check comes before the active check, so a resolved condition is never also cancelled and no ConditionCancelled event is emitted for it.
+cancelCondition reverts ConditionAlreadyResolved when the condition has a payout denominator. The check comes before the active check, so cancelCondition can no longer mark a resolved condition cancelled, and emits no ConditionCancelled event for one. The upgrade does not rewrite earlier state: its initializer (CertiKRound2Init) only sets ERC-165 flags, so a condition that was resolved and then cancelled before block 75627821 keeps both flags. Cancelling before resolution is unchanged: a cancelled market is still resolved afterwards, by voidCondition or by its oracle question.
 
 Commit: https://github.com/Doefin/doefin-v2/commit/5d2587ad9efb61eb2a2b7669eba1eda98cf92f0e
 
