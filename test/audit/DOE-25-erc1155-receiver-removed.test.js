@@ -50,11 +50,22 @@ describe("CertiK DOE-25 (LOW) — the Diamond no longer accepts outside ERC-1155
     expect(await loupe.supportsInterface(receiverInterfaceId)).to.equal(false);
   });
 
-  it("ATTACK BLOCKED — a safe transfer of an outside ERC-1155 token to the Diamond reverts [pre-fix: accepted, and stuck]", async function () {
-    await expect(external.connect(user).safeTransferFrom(user.address, diamondAddress, 1, 10, "0x")).to.be.reverted;
-    await expect(external.connect(user).safeBatchTransferFrom(user.address, diamondAddress, [1], [10], "0x")).to.be.reverted;
+  it("ATTACK BLOCKED — a safe transfer of an outside ERC-1155 token to the Diamond reverts in its fallback [pre-fix: accepted, and stuck]", async function () {
+    // The token's acceptance check calls the Diamond, which routes neither receiver function:
+    // its fallback reverts FunctionDoesNotExist and the token passes that reason on.
+    await expect(external.connect(user).safeTransferFrom(user.address, diamondAddress, 1, 10, "0x")).to.be.revertedWith("FunctionDoesNotExist()");
+    await expect(external.connect(user).safeBatchTransferFrom(user.address, diamondAddress, [1], [10], "0x")).to.be.revertedWith("FunctionDoesNotExist()");
     expect(await external.balanceOf(diamondAddress, 1)).to.equal(0);
     expect(await external.balanceOf(user.address, 1)).to.equal(100);
+  });
+
+  it("CONTROL — the same token moves to an account by both safe-transfer methods", async function () {
+    await external.mint(user.address, 2, 100, "0x");
+    await (await external.connect(user).safeTransferFrom(user.address, owner.address, 2, 10, "0x")).wait();
+    expect(await external.balanceOf(owner.address, 2)).to.equal(10);
+    await (await external.connect(user).safeBatchTransferFrom(user.address, owner.address, [2], [15], "0x")).wait();
+    expect(await external.balanceOf(owner.address, 2)).to.equal(25);
+    expect(await external.balanceOf(user.address, 2)).to.equal(75);
   });
 
   it("UPGRADE — CertiKRound2Init clears the interface flag a Diamond deployed before the fix still holds", async function () {
