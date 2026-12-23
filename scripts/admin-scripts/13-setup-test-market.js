@@ -76,7 +76,12 @@ async function main() {
     
     console.log("📊 Oracle:", oracle);
     console.log("📊 QuestionId:", questionId);
-    ownerSteps.push({ fn: "createCondition", args: [oracle, questionId, outcomeSlotCount, metadataURI] });
+    // A rerun after the delayed createCondition ran (by an earlier run, or by operation.js) finds the
+    // condition prepared: scheduling it again would revert ConditionAlreadyPrepared.
+    const expectedConditionId = ethers.utils.solidityKeccak256(["address", "bytes32", "uint8"], [oracle, questionId, outcomeSlotCount]);
+    const alreadyCreated = (await conditionalFacet.getPayoutNumerators(expectedConditionId)).length > 0;
+    if (alreadyCreated) console.log("✅ Condition already created:", expectedConditionId);
+    else ownerSteps.push({ fn: "createCondition", args: [oracle, questionId, outcomeSlotCount, metadataURI] });
 
     const results = await ownerCalls({ diamond: DIAMOND_ADDRESS, calls: ownerSteps, label: "13-setup-test-market owner steps" });
     for (const r of results) console.log(`📝 ${r.fn}: ${r.status} through ${r.route}${r.txHash ? ` (${r.txHash})` : ""}`);
@@ -85,13 +90,16 @@ async function main() {
         console.log(`     Run again with QUESTION_RUN=${questionRun} so createCondition has the same calldata.`);
         return;
     }
-    const receipt = results[results.length - 1].receipt;
-    
-    const created = receipt.logs
-        .filter((l) => l.address.toLowerCase() === DIAMOND_ADDRESS.toLowerCase())
-        .map((l) => { try { return conditionManager.interface.parseLog(l); } catch { return null; } })
-        .find((e) => e && e.name === "ConditionCreated");
-    const conditionId = created.args.conditionId;
+    let conditionId = expectedConditionId;
+    if (!alreadyCreated) {
+        const receipt = results[results.length - 1].receipt;
+        const created = receipt.logs
+            .filter((l) => l.address.toLowerCase() === DIAMOND_ADDRESS.toLowerCase())
+            .map((l) => { try { return conditionManager.interface.parseLog(l); } catch { return null; } })
+            .find((e) => e && e.name === "ConditionCreated");
+        if (!created || created.args.conditionId !== expectedConditionId) throw new Error(`❌ No ConditionCreated for ${expectedConditionId} in the owner transaction`);
+        conditionId = created.args.conditionId;
+    }
     console.log("📊 Returned conditionId:", conditionId);
 
     // Check condition details

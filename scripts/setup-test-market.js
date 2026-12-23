@@ -22,6 +22,7 @@ async function main() {
   // Step 0 — Collateral token
   // =====================================================
   let collateralToken = process.env.COLLATERAL_TOKEN;
+  const deployedToken = !collateralToken;
   if (!collateralToken) {
     console.log("No COLLATERAL_TOKEN set — deploying new MockERC20 (6 decimals)...");
     const MockERC20 = await ethers.getContractFactory("MockERC20");
@@ -96,6 +97,8 @@ async function main() {
   for (const r of results) console.log(`${r.fn}: ${r.status} through ${r.route}${r.txHash ? ` (${r.txHash})` : ""}`);
   if (!isDone(results)) {
     reportPending(results);
+    // A run that deploys another token schedules another addCollateralToken instead of executing this one.
+    if (deployedToken) console.log(`     Run it again with COLLATERAL_TOKEN=${collateralToken}, the token this run deployed.`);
     return;
   }
   console.log("");
