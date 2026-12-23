@@ -71,9 +71,16 @@ contract ConditionalTokensFacet is IConditionalTokens {
      * @custom:reverts if msg.sender is not the oracle the condition was prepared for
      * @custom:reverts InvalidPayouts if payout array doesn't match expected format
      * @custom:security Oracle-only access ensures trusted resolution
+     * @custom:security DOE-26 — takes the shared reentrancy lock, so an external resolver that
+     *      receives a position during settlement (an ERC-1155 callback) cannot resolve the
+     *      condition before that settlement finishes. Settlement also re-checks the condition
+     *      after its transfers, which covers the paths that do not go through here.
+     * @custom:reverts ReentrantCall inside another locked call
      * @custom:note Payouts are normalized: winning outcome = 1, losing outcomes = 0 for binary markets
      */
     function reportPayouts(bytes32 questionId, uint256[] calldata payouts) external override {
+        LibReentrancyGuard._nonReentrantBefore();
+
         // Convert calldata to memory for library call
         uint256[] memory payoutsMemory = new uint256[](payouts.length);
         for (uint256 i = 0; i < payouts.length; i++) {
@@ -90,6 +97,8 @@ contract ConditionalTokensFacet is IConditionalTokens {
 
         // Call library function with msg.sender as oracle
         LibCTFCondition._reportPayouts(msg.sender, questionId, payoutsMemory);
+
+        LibReentrancyGuard._nonReentrantAfter();
     }
 
     /**

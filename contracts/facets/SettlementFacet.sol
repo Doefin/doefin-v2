@@ -177,6 +177,10 @@ contract SettlementFacet is ISettlement {
         // Router-input invariant: total maker fill equals declared taker fill.
         if (totalMakerFill != takerFillAmount) revert Errors.FillAmountMismatch(totalMakerFill, takerFillAmount);
 
+        // DOE-26: every leg trades the taker's position or its complement, so all share the
+        // taker's condition. Check it again now that every transfer and callback has run.
+        _enforceMarketOpen(ds.positionRegistry.conditionIdByPositionId[uint256(takerOrder.positionId)]);
+
         // A market taker skips the per-leg check, so this is its only price check:
         // the exact all-in average, no rounding allowance.
         if (_isMarketOrder(takerOrder)) {
@@ -320,6 +324,9 @@ contract SettlementFacet is ISettlement {
         // Transfer collateral between maker and operator based on side
         _executeOperatorFill(order, fillAmount, fee, unit, acs.maxFeeRateBps);
 
+        // DOE-26: check the condition again after the transfer and its callback.
+        _enforceMarketOpen(LibDoefinStorage.appStorage().positionRegistry.conditionIdByPositionId[uint256(order.positionId)]);
+
         ss.orderHashToFilledAmount[orderHash] += fillAmount;
         emit Events.OrderSettled(orderHash, order.maker, fillAmount, fee);
     }
@@ -430,13 +437,26 @@ contract SettlementFacet is ISettlement {
             revert Errors.InvalidMatch();
         }
 
-        // SCRUM-235: the order's CTF condition must still be active and unresolved.
-        bytes32 conditionId = ds.positionRegistry.conditionIdByPositionId[uint256(order.positionId)];
+        // SCRUM-235 / DOE-13: the order's condition must still be open for trading.
+        _enforceMarketOpen(ds.positionRegistry.conditionIdByPositionId[uint256(order.positionId)]);
+    }
+
+    /**
+     * @dev The condition rules of {_validateOrder}: active (not cancelled, SCRUM-235), unresolved
+     *      (`payoutDenominator == 0`, SCRUM-235) and before its trading cutoff (DOE-13).
+     * @custom:security DOE-26 — {matchOrders} and {fillOrder} also call this after their transfers.
+     *      An ERC-1155 recipient's callback runs mid-settlement and can change the condition: an
+     *      external resolver could report payouts, anyone could submit the Bitcoin header that
+     *      resolves an oracle market or reaches its cutoff, and a creator contract could cancel it.
+     *      The second check reverts the whole settlement in each case. Header submission and
+     *      cancelCondition take no lock, so the lock alone would not cover them.
+     * @custom:reverts ConditionNotActive, ConditionAlreadyResolved, TradingCutoffReached
+     */
+    function _enforceMarketOpen(bytes32 conditionId) private view {
         LibCTFCondition.enforceConditionIsActive(conditionId);
-        if (ds.conditionalTokens.payoutDenominator[conditionId] != 0) {
+        if (LibDoefinStorage.appStorage().conditionalTokens.payoutDenominator[conditionId] != 0) {
             revert Errors.ConditionAlreadyResolved();
         }
-        // DOE-13: … and its outcome must not be public yet.
         LibOracleAdapter.enforceTradingOpen(conditionId);
     }
 
