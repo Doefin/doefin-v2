@@ -1,0 +1,508 @@
+{
+  "ticket": "SCRUM-492",
+  "findings": [
+    "DOE-01",
+    "DOE-14"
+  ],
+  "network": "baseSepolia",
+  "chainId": 84532,
+  "diamond": "0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f",
+  "delaySeconds": 10800,
+  "ownerSafe": {
+    "address": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+    "owners": [
+      "0x4EB98f6284C41142f8bEc04Bdb08A75f37592894"
+    ],
+    "threshold": 1,
+    "version": "1.4.1"
+  },
+  "guardianSafe": {
+    "address": "0x6440ed7c60dCC7cc4C17B067BfAea5573d46504e",
+    "owners": [
+      "0x0bA79E3064A5c89F932Bb042dE98FAd3C4187E1C",
+      "0x2dAe0AB9a6baAAc29c389951e343E756396833F0"
+    ],
+    "threshold": 1,
+    "version": "1.4.1"
+  },
+  "deployer": "0x4EB98f6284C41142f8bEc04Bdb08A75f37592894",
+  "git": {
+    "commit": "affedea05258a0eda6a9cc6ad8fa0917eb77e3d3",
+    "dirty": []
+  },
+  "diamondBuild": "ede6f4ac1af19e66846a3a761dc484ee",
+  "governanceBuild": {
+    "id": "b834af0fd24f75e24540fe8cc488ebc5",
+    "solc": "0.8.20+commit.a1b79de6",
+    "settings": {
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "outputSelection": {
+        "*": {
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ],
+          "": [
+            "ast"
+          ]
+        }
+      }
+    },
+    "sha256": "2c7783912421a68788a4c2ee86156b65cbc5539d13366727d0ad0c864f63be7f",
+    "openzeppelin": "5.3.0",
+    "contract": "@openzeppelin/contracts/access/manager/AccessManager.sol:AccessManager",
+    "runtimeKeccak": "0xde54fa525a611a16b34b6934b14f0a33bdd8bb227cae0ed9081c7a32bdd7c88f",
+    "bytes": 10558
+  },
+  "roles": {
+    "ADMIN": 0,
+    "DELAYED": 1,
+    "IMMEDIATE": 2,
+    "GUARDIAN": 3
+  },
+  "members": [
+    {
+      "role": 0,
+      "account": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+      "delay": 10800
+    },
+    {
+      "role": 1,
+      "account": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+      "delay": 10800
+    },
+    {
+      "role": 2,
+      "account": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+      "delay": 0
+    },
+    {
+      "role": 3,
+      "account": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+      "delay": 0
+    },
+    {
+      "role": 3,
+      "account": "0x6440ed7c60dCC7cc4C17B067BfAea5573d46504e",
+      "delay": 0
+    }
+  ],
+  "guardianOf": {
+    "DELAYED": "GUARDIAN"
+  },
+  "diamondFunctions": [
+    {
+      "contract": "DiamondCutFacet",
+      "fn": "diamondCut",
+      "signature": "diamondCut((address,uint8,bytes4[])[],address,bytes)",
+      "selector": "0x1f931c1c",
+      "role": "DELAYED",
+      "why": "changes the code"
+    },
+    {
+      "contract": "OwnershipFacet",
+      "fn": "transferOwnership",
+      "signature": "transferOwnership(address)",
+      "selector": "0xf2fde38b",
+      "role": "DELAYED",
+      "why": "moves every power below"
+    },
+    {
+      "contract": "SettlementAdminFacet",
+      "fn": "setOperator",
+      "signature": "setOperator(address)",
+      "selector": "0xb3ab15fb",
+      "role": "DELAYED",
+      "why": "the operator settles every trade"
+    },
+    {
+      "contract": "AccessControlFacet",
+      "fn": "addMarketMaker",
+      "signature": "addMarketMaker(address)",
+      "selector": "0x687c91bd",
+      "role": "DELAYED",
+      "why": "a market maker creates markets"
+    },
+    {
+      "contract": "AdminConfigFacet",
+      "fn": "addCollateralToken",
+      "signature": "addCollateralToken(address,uint256)",
+      "selector": "0xf3e27c4f",
+      "role": "DELAYED",
+      "why": "what users can trade in"
+    },
+    {
+      "contract": "AdminConfigFacet",
+      "fn": "setFeeReceiver",
+      "signature": "setFeeReceiver(address)",
+      "selector": "0xefdcd974",
+      "role": "DELAYED",
+      "why": "where withdrawn fees go"
+    },
+    {
+      "contract": "AdminConfigFacet",
+      "fn": "setResolutionFeeBps",
+      "signature": "setResolutionFeeBps(uint16)",
+      "selector": "0xdf5689d3",
+      "role": "DELAYED",
+      "why": "a fee users pay"
+    },
+    {
+      "contract": "AdminConfigFacet",
+      "fn": "setMaxFeeRate",
+      "signature": "setMaxFeeRate(uint16)",
+      "selector": "0xcac9291a",
+      "role": "DELAYED",
+      "why": "the trading-fee ceiling"
+    },
+    {
+      "contract": "AdminConfigFacet",
+      "fn": "setMaxOracleStaleness",
+      "signature": "setMaxOracleStaleness(uint32)",
+      "selector": "0x664e0912",
+      "role": "DELAYED",
+      "why": "the oracle-freshness rule for new markets"
+    },
+    {
+      "contract": "AdminConfigFacet",
+      "fn": "setTokenSymbol",
+      "signature": "setTokenSymbol(address,string)",
+      "selector": "0xf036417f",
+      "role": "DELAYED",
+      "why": "what users see"
+    },
+    {
+      "contract": "ConditionManagerFacet",
+      "fn": "createCondition",
+      "signature": "createCondition(address,bytes32,uint8,string)",
+      "selector": "0x0579832f",
+      "role": "DELAYED",
+      "why": "a market with a resolver the owner names"
+    },
+    {
+      "contract": "ConditionalTokensFacet",
+      "fn": "prepareCondition",
+      "signature": "prepareCondition(address,bytes32,uint8)",
+      "selector": "0xf77071b6",
+      "role": "DELAYED",
+      "why": "a condition with a resolver the owner names"
+    },
+    {
+      "contract": "ConditionManagerFacet",
+      "fn": "voidCondition",
+      "signature": "voidCondition(bytes32)",
+      "selector": "0xe6dc9818",
+      "role": "DELAYED",
+      "why": "changes how a market pays out"
+    },
+    {
+      "contract": "DoefinV1BlockHeaderOracle",
+      "fn": "initializeBlockHeaderOracle",
+      "signature": "initializeBlockHeaderOracle((bytes32,bytes32,bytes32,uint256,uint32,uint32,uint32,uint32)[],uint256)",
+      "selector": "0xedc54c17",
+      "role": "DELAYED",
+      "why": "the oracle's seed"
+    },
+    {
+      "contract": "DoefinV1BlockHeaderOracle",
+      "fn": "recordPeriodStart",
+      "signature": "recordPeriodStart((bytes32,bytes32,bytes32,uint256,uint32,uint32,uint32,uint32))",
+      "selector": "0x583b1ac3",
+      "role": "DELAYED",
+      "why": "a timestamp the next retarget uses"
+    },
+    {
+      "contract": "ConditionalTokensFacet",
+      "fn": "collectPositionFees",
+      "signature": "collectPositionFees(address,bytes32,bytes32,uint256)",
+      "selector": "0xe7182dd8",
+      "role": "DELAYED",
+      "why": "the nested path moves protocol-owned positions"
+    },
+    {
+      "contract": "SettlementAdminFacet",
+      "fn": "unpauseTrading",
+      "signature": "unpauseTrading()",
+      "selector": "0x456068d2",
+      "role": "IMMEDIATE",
+      "why": "restarts trading under rules already public"
+    },
+    {
+      "contract": "ConditionManagerFacet",
+      "fn": "cancelCondition",
+      "signature": "cancelCondition(bytes32)",
+      "selector": "0x01a94708",
+      "role": "IMMEDIATE",
+      "why": "stops trading in one market"
+    },
+    {
+      "contract": "AccessControlFacet",
+      "fn": "removeMarketMaker",
+      "signature": "removeMarketMaker(address)",
+      "selector": "0xf93bed3f",
+      "role": "IMMEDIATE",
+      "why": "takes a power away"
+    },
+    {
+      "contract": "AdminConfigFacet",
+      "fn": "removeCollateralToken",
+      "signature": "removeCollateralToken(address)",
+      "selector": "0x94f9059f",
+      "role": "IMMEDIATE",
+      "why": "stops trading in one token; split, merge and redeem never read the allow-list"
+    },
+    {
+      "contract": "AdminConfigFacet",
+      "fn": "withdrawFees",
+      "signature": "withdrawFees(address,uint256)",
+      "selector": "0xad3b1b47",
+      "role": "IMMEDIATE",
+      "why": "pays accrued fees to the fee receiver set behind the delay"
+    },
+    {
+      "contract": "SettlementAdminFacet",
+      "fn": "pauseTrading",
+      "signature": "pauseTrading()",
+      "selector": "0x1031e36e",
+      "role": "GUARDIAN",
+      "why": "stops trading"
+    }
+  ],
+  "managerFunctionsCancellableByGuardian": [
+    {
+      "fn": "grantRole",
+      "selector": "0x25c471a0"
+    },
+    {
+      "fn": "setRoleAdmin",
+      "selector": "0x30cae187"
+    },
+    {
+      "fn": "setRoleGuardian",
+      "selector": "0x52962952"
+    },
+    {
+      "fn": "setGrantDelay",
+      "selector": "0xa64d95ce"
+    },
+    {
+      "fn": "setTargetAdminDelay",
+      "selector": "0xd22b5989"
+    },
+    {
+      "fn": "setTargetFunctionRole",
+      "selector": "0x08d6122d"
+    },
+    {
+      "fn": "setTargetClosed",
+      "selector": "0x167bd395"
+    },
+    {
+      "fn": "updateAuthority",
+      "selector": "0x18ff183c"
+    },
+    {
+      "fn": "labelRole",
+      "selector": "0x853551b8"
+    }
+  ],
+  "manager": "0xC45ab87c4D3A2630Aa11f956C38F6ca29aE5E257",
+  "deployTxHash": "0x33f3d0994d0c0bd7648be63125f8a94d1bdddc8fba6adf3a01c40b48fcc95480",
+  "deployBlock": 75653113,
+  "configureTxHash": "0xa2677989d6b5ab00fb7c0e71f5ed962cefe24f9ced9c663cb063d9600266e83b",
+  "configureBlock": 75653147,
+  "configurationCalls": [
+    {
+      "fn": "labelRole",
+      "args": [
+        1,
+        "DELAYED_ADMIN"
+      ]
+    },
+    {
+      "fn": "labelRole",
+      "args": [
+        2,
+        "IMMEDIATE_ADMIN"
+      ]
+    },
+    {
+      "fn": "labelRole",
+      "args": [
+        3,
+        "GUARDIAN"
+      ]
+    },
+    {
+      "fn": "setRoleGuardian",
+      "args": [
+        1,
+        3
+      ]
+    },
+    {
+      "fn": "setTargetFunctionRole",
+      "args": [
+        "0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f",
+        [
+          "0x1f931c1c",
+          "0xf2fde38b",
+          "0xb3ab15fb",
+          "0x687c91bd",
+          "0xf3e27c4f",
+          "0xefdcd974",
+          "0xdf5689d3",
+          "0xcac9291a",
+          "0x664e0912",
+          "0xf036417f",
+          "0x0579832f",
+          "0xf77071b6",
+          "0xe6dc9818",
+          "0xedc54c17",
+          "0x583b1ac3",
+          "0xe7182dd8"
+        ],
+        1
+      ]
+    },
+    {
+      "fn": "setTargetFunctionRole",
+      "args": [
+        "0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f",
+        [
+          "0x456068d2",
+          "0x01a94708",
+          "0xf93bed3f",
+          "0x94f9059f",
+          "0xad3b1b47"
+        ],
+        2
+      ]
+    },
+    {
+      "fn": "setTargetFunctionRole",
+      "args": [
+        "0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f",
+        [
+          "0x1031e36e"
+        ],
+        3
+      ]
+    },
+    {
+      "fn": "setTargetFunctionRole",
+      "args": [
+        "0xC45ab87c4D3A2630Aa11f956C38F6ca29aE5E257",
+        [
+          "0x25c471a0",
+          "0x30cae187",
+          "0x52962952",
+          "0xa64d95ce",
+          "0xd22b5989",
+          "0x08d6122d",
+          "0x167bd395",
+          "0x18ff183c",
+          "0x853551b8"
+        ],
+        1
+      ]
+    },
+    {
+      "fn": "grantRole",
+      "args": [
+        1,
+        "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+        10800
+      ]
+    },
+    {
+      "fn": "grantRole",
+      "args": [
+        2,
+        "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+        0
+      ]
+    },
+    {
+      "fn": "grantRole",
+      "args": [
+        3,
+        "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+        0
+      ]
+    },
+    {
+      "fn": "grantRole",
+      "args": [
+        3,
+        "0x6440ed7c60dCC7cc4C17B067BfAea5573d46504e",
+        0
+      ]
+    },
+    {
+      "fn": "grantRole",
+      "args": [
+        0,
+        "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+        10800
+      ]
+    },
+    {
+      "fn": "renounceRole",
+      "args": [
+        0,
+        "0x4EB98f6284C41142f8bEc04Bdb08A75f37592894"
+      ]
+    }
+  ],
+  "readBack": {
+    "passed": true
+  },
+  "verified": true,
+  "handover": {
+    "safeTxHash": "0x8e2e93957962da9f2bb75b5144433b58ce566be165e4589643fbba640d6e5e74",
+    "txHash": "0xbab2d189efa62dcffd85f4c5a7fb94192ebbb482ba5360f0b702b3510a479973",
+    "block": 75653588,
+    "data": "0xf2fde38b000000000000000000000000c45ab87c4d3a2630aa11f956c38f6ca29ae5e257"
+  },
+  "postCheck": {
+    "passed": true,
+    "simulations": [
+      {
+        "what": "owner() is the manager",
+        "got": "OK"
+      },
+      {
+        "what": "the owner Safe calls the Diamond directly",
+        "got": "NotContractOwner"
+      },
+      {
+        "what": "the owner Safe runs pauseTrading through the manager",
+        "got": "OK"
+      },
+      {
+        "what": "the owner Safe runs a delayed change unscheduled",
+        "got": "AccessManagerNotScheduled"
+      },
+      {
+        "what": "the guardian Safe unpauses",
+        "got": "AccessManagerUnauthorizedCall"
+      },
+      {
+        "what": "the deployer pauses",
+        "got": "AccessManagerUnauthorizedCall"
+      },
+      {
+        "what": "the guardian Safe pauses",
+        "got": "OK"
+      }
+    ]
+  }
+}
