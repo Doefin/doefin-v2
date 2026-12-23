@@ -27,6 +27,8 @@ import {Events} from "../libraries/Events.sol";
  *           Markets created then still resolve, trade and void, so tests of those paths need one.
  *         - createLegacyDifficultyMarket (DOE-27): a difficulty market created without the lead
  *           over the oracle's tip, as before that margin existed.
+ *         - cancelResolvedCondition (DOE-18): a condition cancelled after its resolver reported, as
+ *           cancelCondition allowed before. voidCondition must still refuse it.
  * @dev Never cut into a production Diamond.
  */
 contract LegacyStateWriterFacet {
@@ -44,6 +46,13 @@ contract LegacyStateWriterFacet {
     /// @notice Drop `conditionId`'s resolution-fee snapshot, leaving it as a pre-cut resolution.
     function clearResolutionFeeSnapshot(bytes32 conditionId) external {
         delete LibAdminConfigStorage.adminConfigStorage().resolutionFeeAtResolution[conditionId];
+    }
+
+    /// @notice Mark a resolved condition cancelled, as cancelCondition did before DOE-18.
+    function cancelResolvedCondition(bytes32 conditionId) external {
+        LibDoefinStorage.ConditionalTokensStorage storage ct = LibDoefinStorage.appStorage().conditionalTokens;
+        if (ct.payoutDenominator[conditionId] == 0) revert Errors.ConditionNotResolved();
+        ct.conditions[conditionId].active = false;
     }
 
     /// @notice Create a MiningDuration market as createConditionWithMetadata did before DOE-23:
