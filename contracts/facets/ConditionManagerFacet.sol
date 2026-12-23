@@ -95,7 +95,7 @@ contract ConditionManagerFacet is IConditionManager {
             (uint256 threshold, uint256 targetBlockHeight) = LibConditionMetadata.decodeDifficultyThreshold(metadata);
 
             // Validate parameters
-            LibConditionMetadata.validateDifficultyThreshold(threshold, targetBlockHeight, outcomeSlotCount, currentBlockHeight);
+            LibConditionMetadata.validateDifficultyThreshold(threshold, targetBlockHeight, outcomeSlotCount, currentBlockHeight, LibConditionMetadata.CREATION_LAG_MARGIN_BLOCKS);
 
             // Create oracle question
             LibOracleAdapter.createDifficultyThresholdQuestion(questionId, conditionId, threshold, targetBlockHeight);
@@ -103,7 +103,7 @@ contract ConditionManagerFacet is IConditionManager {
             (uint256 targetBlockHeight, uint256[] memory buckets) = LibConditionMetadata.decodeDifficultyRange(metadata);
 
             // Validate parameters
-            LibConditionMetadata.validateDifficultyRange(targetBlockHeight, buckets, outcomeSlotCount, currentBlockHeight);
+            LibConditionMetadata.validateDifficultyRange(targetBlockHeight, buckets, outcomeSlotCount, currentBlockHeight, LibConditionMetadata.CREATION_LAG_MARGIN_BLOCKS);
 
             // Create oracle question
             LibOracleAdapter.createDifficultyRangeQuestion(questionId, conditionId, targetBlockHeight, buckets);

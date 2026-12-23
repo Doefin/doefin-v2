@@ -4,7 +4,7 @@
  */
 
 const { deployDiamond } = require("../../scripts/deploy.js");
-const { addLegacyMiningDurationCreator } = require("../utils/legacyMarkets.js");
+const { addLegacyMarketCreators } = require("../utils/legacyMarkets.js");
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
@@ -65,7 +65,7 @@ describe("Oracle Adapter Integration", function () {
     );
     await accessControl.connect(owner).addMarketMaker(marketMaker.address);
     // DOE-23: MiningDuration markets come from the legacy creator (test/utils/legacyMarkets.js).
-    legacyWriter = await addLegacyMiningDurationCreator(diamondAddress, owner);
+    legacyWriter = await addLegacyMarketCreators(diamondAddress, owner);
 
     // Load test blocks
     initBlocks = getInitializationBlocks();

@@ -25,6 +25,8 @@ import {Events} from "../libraries/Events.sol";
  *         - createLegacyMiningDuration (DOE-23): a MiningDuration market, created exactly as
  *           ConditionManagerFacet.createConditionWithMetadata did before the type was disabled.
  *           Markets created then still resolve, trade and void, so tests of those paths need one.
+ *         - createLegacyDifficultyMarket (DOE-27): a difficulty market created without the lead
+ *           over the oracle's tip, as before that margin existed.
  * @dev Never cut into a production Diamond.
  */
 contract LegacyStateWriterFacet {
@@ -52,6 +54,50 @@ contract LegacyStateWriterFacet {
         string calldata metadataURI,
         bytes32 salt
     ) external returns (bytes32 conditionId, bytes32 questionId) {
+        uint256 tip;
+        (conditionId, questionId, tip) = _prepareLegacy(LibDoefinStorage.QuestionType.MiningDuration, metadata, outcomeSlotCount, metadataURI, salt);
+        (uint256 startBlockHeight, uint256 blockCount, uint256[] memory durationBuckets) = LibConditionMetadata.decodeMiningDuration(metadata);
+        LibConditionMetadata.validateMiningDuration(startBlockHeight, blockCount, durationBuckets, outcomeSlotCount, tip);
+        LibOracleAdapter.createMiningDurationQuestion(questionId, conditionId, startBlockHeight, blockCount, durationBuckets);
+        emit Events.ConditionCreated(conditionId, address(this), questionId, outcomeSlotCount, metadataURI, msg.sender);
+    }
+
+    /// @notice Create a difficulty market as createConditionWithMetadata did before DOE-27, with no
+    ///         lead over the oracle's tip: the target's period need only start after the next block.
+    ///         For tests of trading cutoffs and resolution on real headers, which start too close to
+    ///         a boundary for the margin.
+    function createLegacyDifficultyMarket(
+        LibDoefinStorage.QuestionType questionType,
+        bytes calldata metadata,
+        uint8 outcomeSlotCount,
+        string calldata metadataURI,
+        bytes32 salt
+    ) external returns (bytes32 conditionId, bytes32 questionId) {
+        uint256 tip;
+        (conditionId, questionId, tip) = _prepareLegacy(questionType, metadata, outcomeSlotCount, metadataURI, salt);
+        if (questionType == LibDoefinStorage.QuestionType.DifficultyThreshold) {
+            (uint256 threshold, uint256 targetBlockHeight) = LibConditionMetadata.decodeDifficultyThreshold(metadata);
+            LibConditionMetadata.validateDifficultyThreshold(threshold, targetBlockHeight, outcomeSlotCount, tip, 0);
+            LibOracleAdapter.createDifficultyThresholdQuestion(questionId, conditionId, threshold, targetBlockHeight);
+        } else if (questionType == LibDoefinStorage.QuestionType.DifficultyRange) {
+            (uint256 targetBlockHeight, uint256[] memory buckets) = LibConditionMetadata.decodeDifficultyRange(metadata);
+            LibConditionMetadata.validateDifficultyRange(targetBlockHeight, buckets, outcomeSlotCount, tip, 0);
+            LibOracleAdapter.createDifficultyRangeQuestion(questionId, conditionId, targetBlockHeight, buckets);
+        } else {
+            revert Errors.OracleAdapter_InvalidQuestionType();
+        }
+        emit Events.ConditionCreated(conditionId, address(this), questionId, outcomeSlotCount, metadataURI, msg.sender);
+    }
+
+    /// @dev The part of createConditionWithMetadata every type shares: role, freshness, ids, record.
+    ///      The caller emits ConditionCreated last, as the facet does.
+    function _prepareLegacy(
+        LibDoefinStorage.QuestionType questionType,
+        bytes calldata metadata,
+        uint8 outcomeSlotCount,
+        string calldata metadataURI,
+        bytes32 salt
+    ) private returns (bytes32 conditionId, bytes32 questionId, uint256 tip) {
         LibAccessControl.enforceIsMarketMaker();
         if (outcomeSlotCount <= 1) revert Errors.InvalidOutcomeSlotCount();
 
@@ -59,9 +105,9 @@ contract LegacyStateWriterFacet {
         if (maxStaleness != 0 && block.timestamp > LibDoefinBlockHeaderOracle.getLatestBlockHeader().timestamp + maxStaleness) {
             revert Errors.OracleAdapter_OracleStale();
         }
-        uint256 currentBlockHeight = LibDoefinBlockHeaderOracle.getCurrentBlockHeight();
+        tip = LibDoefinBlockHeaderOracle.getCurrentBlockHeight();
 
-        questionId = LibConditionMetadata.generateQuestionId(LibDoefinStorage.QuestionType.MiningDuration, metadata, salt);
+        questionId = LibConditionMetadata.generateQuestionId(questionType, metadata, salt);
         conditionId = LibCTFCondition.prepareCondition(address(this), questionId, outcomeSlotCount);
         LibDoefinStorage.appStorage().conditionalTokens.conditions[conditionId] = LibDoefinStorage.Condition({
             oracle: address(this),
@@ -71,11 +117,5 @@ contract LegacyStateWriterFacet {
             active: true,
             creator: msg.sender
         });
-
-        (uint256 startBlockHeight, uint256 blockCount, uint256[] memory durationBuckets) = LibConditionMetadata.decodeMiningDuration(metadata);
-        LibConditionMetadata.validateMiningDuration(startBlockHeight, blockCount, durationBuckets, outcomeSlotCount, currentBlockHeight);
-        LibOracleAdapter.createMiningDurationQuestion(questionId, conditionId, startBlockHeight, blockCount, durationBuckets);
-
-        emit Events.ConditionCreated(conditionId, address(this), questionId, outcomeSlotCount, metadataURI, msg.sender);
     }
 }

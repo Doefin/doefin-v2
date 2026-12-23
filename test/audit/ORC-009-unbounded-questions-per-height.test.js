@@ -56,8 +56,8 @@ const {
   deployOracleAuditDiamond,
   loadRealHeaders,
   recordRealPeriodStart,
-  createThreshold,
-  createRange,
+  createLegacyThreshold, // no 36-block lead (DOE-27): these headers start too close to the boundary
+  createLegacyRange,
   createDuration,
   submitBatch,
   advanceEvmTimeTo,
@@ -86,8 +86,8 @@ const load = snapshotFixture(async () => {
 });
 
 const KINDS = {
-  threshold: (ctx, i) => createThreshold(ctx, 1, BOUNDARY, { salt: sc.merkleFor("orc009-threshold", i) }),
-  range: (ctx, i) => createRange(ctx, BOUNDARY, TEN_BUCKETS, { salt: sc.merkleFor("orc009-range", i) }),
+  threshold: (ctx, i) => createLegacyThreshold(ctx, 1, BOUNDARY, { salt: sc.merkleFor("orc009-threshold", i) }),
+  range: (ctx, i) => createLegacyRange(ctx, BOUNDARY, TEN_BUCKETS, { salt: sc.merkleFor("orc009-range", i) }),
   duration: (ctx, i) => createDuration(ctx, BOUNDARY - 1, 1, TEN_DURATION_BUCKETS, { salt: sc.merkleFor("orc009-duration", i) }),
 };
 

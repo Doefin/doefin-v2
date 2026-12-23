@@ -88,18 +88,34 @@ library LibConditionMetadata {
     // ========================================
     
     /**
+     * @notice How many blocks Bitcoin may be ahead of the oracle when a difficulty market is
+     *         created (DOE-27): the deciding block must be further than this past the oracle's tip.
+     * @dev The staleness limit (ConditionManagerFacet) bounds how old the oracle's newest header
+     *      may be, not how many blocks Bitcoin has mined since. Blocks come at random, one per
+     *      10 minutes on average, so in the hour the limit allows (1 hour is the setting this was
+     *      sized for) Bitcoin mines about 6. The chance it mines 36 or more is about 1e-14, and
+     *      about 1e-4 if that header's timestamp is also 2 hours ahead, the most Bitcoin allows.
+     *      36 blocks is about 6 hours: markets can be created until about 6 hours before the block
+     *      that decides them.
+     */
+    uint256 internal constant CREATION_LAG_MARGIN_BLOCKS = 36;
+
+    /**
      * @notice Require that the difficulty at `targetBlockHeight` is not yet determined.
      * @dev ORC-006: Bitcoin difficulty is constant across each 2016-block period and is fixed once
-     *      the last block of the previous period (⌊T/2016⌋·2016 − 1) is mined. The next block to be
-     *      mined is `currentBlockHeight + 1`, so the target's period must start after it:
-     *      ⌊(tip + 1) / 2016⌋ < ⌊T / 2016⌋. Checking only `T > tip` let a market be created whose
-     *      answer was already public. `currentBlockHeight` is the ORACLE's height — a lagging
-     *      oracle is caught by the staleness limit in ConditionManagerFacet.
-     * @custom:reverts OracleAdapter_DifficultyAlreadyDecided if the target's period has begun
+     *      the last block of the previous period (⌊T/2016⌋·2016 − 1) is mined. Checking only
+     *      `T > tip` let a market be created whose answer was already public.
+     * @dev DOE-27: `currentBlockHeight` is the ORACLE's height, and Bitcoin can be a few blocks
+     *      ahead of it while its newest header is still within the staleness limit. So the deciding
+     *      block must be more than `lagMarginBlocks` past the oracle's tip:
+     *      ⌊(tip + 1 + margin) / 2016⌋ < ⌊T / 2016⌋. Market creation passes
+     *      CREATION_LAG_MARGIN_BLOCKS; only the test-only legacy creator passes 0.
+     * @custom:reverts OracleAdapter_DifficultyAlreadyDecided if the target's period has begun, or
+     *      its deciding block is within `lagMarginBlocks` of the oracle's tip
      */
-    function enforceDifficultyUndecided(uint256 targetBlockHeight, uint256 currentBlockHeight) internal pure {
+    function enforceDifficultyUndecided(uint256 targetBlockHeight, uint256 currentBlockHeight, uint256 lagMarginBlocks) internal pure {
         uint256 interval = BlockHeaderUtils.DIFFICULTY_ADJUSTMENT_INTERVAL;
-        if ((currentBlockHeight + 1) / interval >= targetBlockHeight / interval) {
+        if ((currentBlockHeight + 1 + lagMarginBlocks) / interval >= targetBlockHeight / interval) {
             revert Errors.OracleAdapter_DifficultyAlreadyDecided();
         }
     }
@@ -109,7 +125,8 @@ library LibConditionMetadata {
         uint256 threshold,
         uint256 targetBlockHeight,
         uint256 outcomeSlotCount,
-        uint256 currentBlockHeight
+        uint256 currentBlockHeight,
+        uint256 lagMarginBlocks
     ) internal pure {
         if (outcomeSlotCount != 2) {
             revert Errors.InvalidOutcomeSlotCount();
@@ -120,7 +137,7 @@ library LibConditionMetadata {
         if (targetBlockHeight <= currentBlockHeight) {
             revert Errors.ValueOutOfRange();
         }
-        enforceDifficultyUndecided(targetBlockHeight, currentBlockHeight);
+        enforceDifficultyUndecided(targetBlockHeight, currentBlockHeight, lagMarginBlocks);
     }
     
     /// @notice Validate DifficultyRange parameters
@@ -128,7 +145,8 @@ library LibConditionMetadata {
         uint256 targetBlockHeight,
         uint256[] memory buckets,
         uint256 outcomeSlotCount,
-        uint256 currentBlockHeight
+        uint256 currentBlockHeight,
+        uint256 lagMarginBlocks
     ) internal pure {
         if (outcomeSlotCount != buckets.length + 1) {
             revert Errors.InvalidOutcomeSlotCount();
@@ -139,7 +157,7 @@ library LibConditionMetadata {
         if (targetBlockHeight <= currentBlockHeight) {
             revert Errors.ValueOutOfRange();
         }
-        enforceDifficultyUndecided(targetBlockHeight, currentBlockHeight);
+        enforceDifficultyUndecided(targetBlockHeight, currentBlockHeight, lagMarginBlocks);
 
         // Validate buckets are strictly monotonically increasing
         for (uint256 i = 0; i < buckets.length - 1; i++) {

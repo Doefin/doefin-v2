@@ -20,8 +20,8 @@ const {
   isolateChainState,
   snapshotFixture,
   deployOracleAuditDiamond,
-  createThreshold,
-  createRange,
+  createLegacyThreshold, // no 36-block lead (DOE-27): these headers start too close to the boundary
+  createLegacyRange,
   payouts,
   submitEach,
   loadRealHeaders,
@@ -50,10 +50,10 @@ describe("CertiK DOE-03 (MEDIUM) — difficulty truncation in threshold markets"
 
   it("FIX VERIFIED — real difficulty 3.78: '> 3' pays Yes (pre-fix: No), '> 2' Yes, '> 4' No", async function () {
     const ctx = await loadReal();
-    const over2 = await createThreshold(ctx, 2, TARGET);
-    const over3 = await createThreshold(ctx, 3, TARGET);
-    const over4 = await createThreshold(ctx, 4, TARGET);
-    const range = await createRange(ctx, TARGET, [3, 4]);
+    const over2 = await createLegacyThreshold(ctx, 2, TARGET);
+    const over3 = await createLegacyThreshold(ctx, 3, TARGET);
+    const over4 = await createLegacyThreshold(ctx, 4, TARGET);
+    const range = await createLegacyRange(ctx, TARGET, [3, 4]);
 
     await submitEach(ctx, REAL.headers(42329, TARGET + sc.SETTLEMENT_DELAY));
 
