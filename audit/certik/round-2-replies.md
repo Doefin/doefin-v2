@@ -8,8 +8,6 @@ unchanged. The ten new findings are below.
 
 Before pasting:
 
-- Fill in `<BLOCK>` and `<TX>` from the Base Sepolia round-2 deployment record
-  (`deployments/baseSepolia/scrum492-certik-round2-*.json`, fields `cutBlock` and `cutTxHash`).
 - Fill in `<PR>` and `<MERGE>` once the round-2 PR is merged. The commit links work once the
   branch is pushed, and stay valid after a merge commit (not a squash).
 - DOE-01, DOE-14 and DOE-24 are drafts that wait on decisions (marked **DRAFT**). Do not paste them yet.
@@ -25,7 +23,7 @@ Code: https://github.com/Doefin/doefin-v2, branch dev. The fifteen findings carr
 
 Tests: every code fix has a regression test in test/audit/DOE-<id>-*.test.js. Where a test says [pre-fix: ...], we ran it against the code before the fix and it failed as described. The full Hardhat suite passes (1,107 tests).
 
-Deployment: the round-1 fixes are live on Base Sepolia since block 72905034, and the round-2 fixes since block <BLOCK> (upgrade tx <TX>), both on Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f. The new facet sources have been submitted to Basescan for verification. Base mainnet has not been upgraded yet.
+Deployment: the round-1 fixes are live on Base Sepolia since block 72905034, and the round-2 fixes since block 75627821 (upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd), both on Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f. The new facets and the cut's initializer are verified on Basescan. Base mainnet has not been upgraded yet.
 ```
 
 ## DOE-23 (Medium) — Miners control the end header timestamp and select the winning mining duration bucket
@@ -45,7 +43,7 @@ Commit: https://github.com/Doefin/doefin-v2/commit/0e44c1af8f9c16951021964ea5a41
 
 Tests: test/audit/DOE-23-mining-duration-disabled.test.js. It also shows the attack on a market created before the change: with natural timestamps a 12-block question resolves to the middle bucket; with the end header's timestamp set to MTP+1 or to two hours ahead, the miner of that header picks the first or the last bucket.
 
-Live on Base Sepolia since block <BLOCK>: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx <TX>.
+Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
 ## DOE-25 (Low) — Unsupported ERC1155 receipt potentially locks third-party tokens
@@ -63,7 +61,7 @@ Commit: https://github.com/Doefin/doefin-v2/commit/4eb0040d6c372702d7500ed80a855
 
 Tests: test/audit/DOE-25-erc1155-receiver-removed.test.js, test/audit/CTF-008-*.test.js
 
-Live on Base Sepolia since block <BLOCK>: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx <TX>.
+Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
 ## DOE-26 (Low) — External oracle can resolve a legacy condition during an in-flight settlement
@@ -84,7 +82,7 @@ Commit: https://github.com/Doefin/doefin-v2/commit/f6332bfa17454ac90be3ff2e423b9
 
 Tests: test/audit/DOE-26-resolution-during-settlement.test.js (seven tests: your case through matchOrders and fillOrder, a callback that swallows the failure, the header submission, and the cancellation). Against the code before the fix, all six attack tests succeed.
 
-Live on Base Sepolia since block <BLOCK>: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx <TX>.
+Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
 ## DOE-27 (Low) — Timestamp-only oracle freshness check allows creation of conditions whose answers are already known
@@ -104,7 +102,7 @@ Commit: https://github.com/Doefin/doefin-v2/commit/e8a19e036b58638db46307ca2ecd6
 
 Tests: test/audit/DOE-27-oracle-lag-margin.test.js (your example is refused; 36 blocks before the deciding block is refused and 37 is allowed; a later period is unaffected), test/audit/ORC-006-decided-market-creation.test.js
 
-Live on Base Sepolia since block <BLOCK>: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx <TX>.
+Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
 ## DOE-16 (Informational) — Buy-fee treatment differs between operator fills and order matching
@@ -122,7 +120,7 @@ Commit: https://github.com/Doefin/doefin-v2/commit/acf3e28cd2d86ba573e68699324a6
 
 Tests: test/audit/DOE-16-operator-fill-fee.test.js (the same buy costs the buyer the same through both routes; the sell is unchanged; the ceiling holds)
 
-Live on Base Sepolia since block <BLOCK>: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx <TX>.
+Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
 ## DOE-17 (Informational) — Market data interface omission
@@ -138,7 +136,7 @@ Commit: https://github.com/Doefin/doefin-v2/commit/cadab202e0c630c35a3506dddbc64
 
 Tests: test/audit/DOE-17-market-data-interface.test.js (the id is claimed and every IMarketData selector is routed; IOracleAdapter is not claimed; the upgrade sets the flag on an existing Diamond)
 
-Live on Base Sepolia since block <BLOCK>: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx <TX>.
+Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
 ## DOE-18 (Informational) — Resolved conditions can be marked cancelled
@@ -154,7 +152,7 @@ Commit: https://github.com/Doefin/doefin-v2/commit/5d2587ad9efb61eb2a2b7669eba1e
 
 Tests: test/audit/DOE-18-cancel-resolved-condition.test.js
 
-Live on Base Sepolia since block <BLOCK>: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx <TX>.
+Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
 ## DOE-01 (Centralization) — Centralization risks — **DRAFT, waits on the governance decision**
