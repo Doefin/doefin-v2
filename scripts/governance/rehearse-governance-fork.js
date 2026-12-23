@@ -16,7 +16,9 @@
  * The Diamond's code does not change, so settlement is not rehearsed here (the round-2 rehearsal
  * settles all three paths on this Diamond).
  *
- * Run:  npm run governance:rehearse:sepolia      Needs BASE_SEPOLIA_RPC_ENDPOINT; FORK_BLOCK_NUMBER pins it.
+ * Run:  npm run governance:rehearse:sepolia      Needs BASE_SEPOLIA_RPC_ENDPOINT (an archive endpoint).
+ * It forks the block before the live handover (PRE_HANDOVER_BLOCK) unless FORK_BLOCK_NUMBER says otherwise:
+ * after the handover the setup refuses, as it should.
  * Never sends anything to a live network and writes nothing under deployments/.
  */
 
@@ -57,7 +59,10 @@ const DIAMOND_ABI = [
   "function getAccruedFees(address) view returns (uint256)",
 ];
 const EXECUTION_SUCCESS = ethers.utils.id("ExecutionSuccess(bytes32,uint256)");
+const MULTISEND_CALL_ONLY = "0x9641d764fc13c8B624c04430C7356C1C7C8102e2"; // Safe 1.4.1
 const HOUR = 3600;
+// The live AccessManager was deployed at block 75653113 (deployments/baseSepolia/scrum492-access-manager-*.json).
+const PRE_HANDOVER_BLOCK = 75653100;
 
 let passed = 0;
 const failed = [];
@@ -79,13 +84,14 @@ async function refusal(fn, needle) {
   }
 }
 
-async function forkBaseSepolia() {
+/** Fork Base Sepolia at FORK_BLOCK_NUMBER, else at `defaultBlock`, else 10 blocks behind its tip. */
+async function forkBaseSepolia(defaultBlock) {
   const rpc = process.env.BASE_SEPOLIA_RPC_ENDPOINT;
   if (!rpc) throw new Error("BASE_SEPOLIA_RPC_ENDPOINT is required to fork Base Sepolia");
   const live = new ethers.providers.StaticJsonRpcProvider(rpc);
   const { chainId } = await live.getNetwork();
   if (chainId !== BASE_SEPOLIA_CHAIN_ID) throw new Error(`BASE_SEPOLIA_RPC_ENDPOINT serves chain ${chainId}`);
-  const blockNumber = process.env.FORK_BLOCK_NUMBER ? Number(process.env.FORK_BLOCK_NUMBER) : (await live.getBlockNumber()) - 10;
+  const blockNumber = process.env.FORK_BLOCK_NUMBER ? Number(process.env.FORK_BLOCK_NUMBER) : defaultBlock || (await live.getBlockNumber()) - 10;
   await network.provider.request({ method: "hardhat_reset", params: [{ forking: { jsonRpcUrl: rpc, blockNumber } }] });
   const now = Math.floor(Date.now() / 1000);
   if (now > (await ethers.provider.getBlock("latest")).timestamp) await network.provider.send("evm_setNextBlockTimestamp", [now]);
@@ -108,6 +114,12 @@ async function createSafe(owners, threshold, salt) {
   return ev.args.proxy;
 }
 
+/** Several calls as one Safe transaction: a delegatecall to MultiSendCallOnly, as protocol-kit sends a batch. */
+function multiSend(transactions) {
+  const packed = ethers.utils.hexConcat(transactions.map((t) => ethers.utils.solidityPack(["uint8", "address", "uint256", "uint256", "bytes"], [0, t.to, 0, ethers.utils.hexDataLength(t.data), t.data])));
+  return { to: MULTISEND_CALL_ONLY, data: new ethers.utils.Interface(["function multiSend(bytes)"]).encodeFunctionData("multiSend", [packed]), operation: 1 };
+}
+
 /** The Safe route on the fork: execTransaction approved by the Safe's own owners, impersonated. */
 function forkSafeClient() {
   const safeAt = (address) => new ethers.Contract(address, SAFE_ABI, ethers.provider);
@@ -118,16 +130,17 @@ function forkSafeClient() {
       return { owners, threshold: threshold.toNumber(), nonce: nonce.toNumber(), version, pending: 0, isOwner: owners.some((o) => o.toLowerCase() === signer.toLowerCase()), direct: threshold.toNumber() === 1 };
     },
     proposeAndExecute: async ({ safeAddress, transactions }) => {
-      if (transactions.length !== 1) throw new Error("the governance scripts send one call per Safe transaction");
-      const { to, data } = transactions[0];
+      if (!transactions.length) throw new Error("no transactions");
+      if (transactions.length > 1 && (await ethers.provider.getCode(MULTISEND_CALL_ONLY)) === "0x") throw new Error(`No MultiSendCallOnly at ${MULTISEND_CALL_ONLY}`);
+      const { to, data, operation } = transactions.length === 1 ? { ...transactions[0], operation: 0 } : multiSend(transactions);
       const safe = safeAt(safeAddress);
-      const safeTxHash = await safe.getTransactionHash(to, 0, data, 0, 0, 0, 0, Z, Z, await safe.nonce());
+      const safeTxHash = await safe.getTransactionHash(to, 0, data, operation, 0, 0, 0, Z, Z, await safe.nonce());
       const threshold = (await safe.getThreshold()).toNumber();
       const signers = [...(await safe.getOwners())].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1)).slice(0, threshold);
       for (const owner of signers) await (await safe.connect(await impersonate(owner)).approveHash(safeTxHash)).wait();
       const signatures = ethers.utils.hexConcat(signers.flatMap((owner) => [ethers.utils.hexZeroPad(owner, 32), H0, "0x01"]));
       const [relayer] = await ethers.getSigners();
-      const receipt = await (await safe.connect(relayer).execTransaction(to, 0, data, 0, 0, 0, 0, Z, Z, signatures, { gasLimit: 3_000_000 })).wait();
+      const receipt = await (await safe.connect(relayer).execTransaction(to, 0, data, operation, 0, 0, 0, Z, Z, signatures, { gasLimit: 6_000_000 })).wait();
       if (!receipt.logs.some((l) => l.address.toLowerCase() === safeAddress.toLowerCase() && l.topics[0] === EXECUTION_SUCCESS)) throw new Error(`No ExecutionSuccess from Safe ${safeAddress}: the inner call reverted`);
       return { safeTxHash, executionTxHash: receipt.transactionHash, blockNumber: receipt.blockNumber };
     },
@@ -140,7 +153,7 @@ async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "scrum492-governance-"));
   const ledgerFile = path.join(tmp, "governance-operations.json");
 
-  const fork = await forkBaseSepolia();
+  const fork = await forkBaseSepolia(PRE_HANDOVER_BLOCK);
   const d = BASE_SEPOLIA_DIAMOND;
   const diamond = new ethers.Contract(d, DIAMOND_ABI, ethers.provider);
   const ownerSafe = await diamond.owner();
@@ -251,7 +264,11 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exitCode = 1;
-});
+module.exports = { forkBaseSepolia, forkSafeClient, increase, refusal, SAFE_ABI };
+
+if (require.main === module) {
+  main().catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  });
+}
