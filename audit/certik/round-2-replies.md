@@ -22,7 +22,7 @@ Remediation for the Doefin findings (preliminary report of 9 December 2026).
 
 Code: https://github.com/Doefin/doefin-v2, branch dev. The fifteen findings carried over from the report of 4 December 2026 are fixed in PR #42 (merge commit af10a85fcb94a93db4dba2a6064e7bfb7e40a76f) and keep their earlier replies. The new findings are fixed in PR <PR> (merge commit <MERGE>). Each finding's reply lists its commits.
 
-Tests: every code fix has a regression test in test/audit/DOE-<id>-*.test.js. Where a test says [pre-fix: ...], we ran it against the code before the fix and it failed as described. The full Hardhat suite passes (1,107 tests).
+Tests: every code fix has a regression test in test/audit/DOE-<id>-*.test.js. Where a test says [pre-fix: ...], we ran it against the code before the fix and it failed as described. The full Hardhat suite passes (1,126 tests).
 
 Deployment: the round-1 fixes are live on Base Sepolia since block 72905034, and the round-2 fixes since block 75627821 (upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd), both on Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f. The new facets and the cut's initializer are verified on Basescan. Base mainnet has not been upgraded yet.
 ```
