@@ -1,4 +1,8 @@
+// initializeBlockHeaderOracle is owner-only: scripts/lib/owner-call.js sends it the way the Diamond's
+// owner takes it. On Base Sepolia the owner is the AccessManager (SCRUM-492), which delays it: the
+// first run schedules it, a run after the delay (with the same block data) executes it.
 const { ethers } = require("hardhat");
+const { ownerCall, reportPending } = require("../lib/owner-call");
 require("dotenv").config();
 
 // Import block header oracle utilities
@@ -77,15 +81,14 @@ async function main() {
     // Initialize the oracle
     console.log("\n3️⃣ Initializing Block Header Oracle...");
     try {
-        console.log("📤 Sending initialization transaction...");
-        const tx = await blockHeaderOracle
-            .connect(deployer)
-            .initializeBlockHeaderOracle(initBlocks, initialHeight);
-        
-        console.log("⏳ Transaction sent:", tx.hash);
-        console.log("⏳ Waiting for confirmation...");
-        const receipt = await tx.wait();
-        console.log("✅ Transaction confirmed in block:", receipt.blockNumber);
+        console.log("📤 Sending initialization through the owner...");
+        const r = await ownerCall({ diamond: DIAMOND_ADDRESS, fn: "initializeBlockHeaderOracle", args: [initBlocks, initialHeight], iface: blockHeaderOracle.interface });
+        if (r.status !== "done") {
+            reportPending([r]);
+            return;
+        }
+        const receipt = r.receipt;
+        console.log(`✅ Transaction confirmed in block ${receipt.blockNumber} (${r.txHash}, through ${r.route})`);
         
         if (receipt.status !== 1) {
             throw new Error(`Transaction failed with status: ${receipt.status}`);
@@ -125,7 +128,7 @@ async function main() {
         const oracleAdapter = await ethers.getContractAt("IOracleAdapter", DIAMOND_ADDRESS);
         if ((await oracleAdapter.getBlockTimestamp(periodStart)).isZero()) {
             console.warn(`\n⚠️ ACTION REQUIRED: the seed does not contain block ${periodStart}, the first block of the current difficulty period.`);
-            console.warn(`   Call recordPeriodStart() as the owner with that header, or the oracle stops at block ${periodStart + 2016}.`);
+            console.warn(`   Call recordPeriodStart() as the owner with that header (scripts/lib/owner-call.js; delayed on Base Sepolia), or the oracle stops at block ${periodStart + 2016}.`);
         }
 
         console.log("\n🎉 Block Header Oracle initialization complete!");
@@ -150,7 +153,7 @@ async function main() {
         } else if (error.message.includes("InvalidBlockHeight") || error.message.includes("block height")) {
             console.error("💡 Hint: Check block height sequence - blocks must be in ascending order");
         } else if (error.message.includes("NotAuthorized") || error.message.includes("not authorized")) {
-            console.error("💡 Hint: Make sure the account has oracle admin permissions");
+            console.error("💡 Hint: initializeBlockHeaderOracle is owner-only — check the Safe and its roles on the manager");
         } else if (error.message.includes("InvalidBlockHeader")) {
             console.error("💡 Hint: Block header validation failed - check block data format");
         } else if (error.message.includes("revert")) {

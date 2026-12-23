@@ -1,12 +1,13 @@
-// One-off: seed the block header oracle on the new Safe-owned Diamond.
+// One-off: seed the block header oracle on the new Diamond.
 // Uses /Users/reza/workspace/predexyo/doefin-v2/scripts/may-25-2026-blockdata/blocks.json
 // First 17 blocks → initializeBlockHeaderOracle; remaining → submitNextBlock loop.
-// initializeBlockHeaderOracle and submitNextBlock are both permissionless,
-// so the deployer EOA can call them directly (no Safe ceremony needed).
+// initializeBlockHeaderOracle is owner-only: scripts/lib/owner-call.js sends it the way the owner takes
+// it (on Base Sepolia the AccessManager delays it — the first run schedules it, a run after the delay
+// executes it and goes on). submitNextBlock is permissionless: the signer submits those directly.
 
 const fs = require("fs");
-const path = require("path");
 const hre = require("hardhat");
+const { ownerCall, reportPending } = require("./lib/owner-call");
 
 const DIAMOND = "0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f";
 const BLOCKS_JSON = "/Users/reza/workspace/predexyo/doefin-v2/scripts/may-25-2026-blockdata/blocks.json";
@@ -52,10 +53,9 @@ async function main() {
     const initialHistory = blocks.slice(0, NUM_OF_BLOCK_HEADERS).map(toStruct);
     const initialHeight = blocks[0].blockNumber;
     console.log(`--- Phase 1: initializeBlockHeaderOracle(17 blocks, height=${initialHeight}) ---`);
-    const tx = await oracle.initializeBlockHeaderOracle(initialHistory, initialHeight);
-    console.log(`  tx: ${tx.hash}`);
-    const rcpt = await tx.wait();
-    console.log(`  ✔ confirmed in block ${rcpt.blockNumber} (gas ${rcpt.gasUsed.toString()})\n`);
+    const r = await ownerCall({ diamond: DIAMOND, fn: "initializeBlockHeaderOracle", args: [initialHistory, initialHeight], iface: oracle.interface });
+    if (r.status !== "done") return reportPending([r]);
+    console.log(`  ✔ ${r.txHash} (block ${r.receipt.blockNumber}, through ${r.route})\n`);
   }
 
   // 2. Sequential submitNextBlock for the remaining blocks.

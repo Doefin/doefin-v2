@@ -1,5 +1,10 @@
 /* global ethers */
+// Owner-only steps (addCollateralToken, setFeeReceiver, prepareCondition) go through
+// scripts/lib/owner-call.js, the way the Diamond's owner takes them. On Base Sepolia the owner is the
+// AccessManager (SCRUM-492), which delays all three: the first run schedules them in one Safe
+// transaction and stops; a run after the delay executes them and goes on with the market.
 const { ethers } = require("hardhat");
+const { ownerCalls, isDone, reportPending } = require("./lib/owner-call");
 
 async function main() {
   const diamondAddress = process.env.DIAMOND_ADDRESS;
@@ -35,15 +40,15 @@ async function main() {
   // =====================================================
   const adminConfig = await ethers.getContractAt("IAdminConfig", diamondAddress);
 
+  const ownerSteps = [];
+
   // Add collateral token to allowlist if not already set
   const isAllowed = await adminConfig.isAllowedCollateral(collateralToken);
   if (!isAllowed) {
     // unitPerPair = 10^6 for a 6-decimal token (1 full token = 1_000_000 units)
     const UNIT_PER_PAIR = ethers.utils.parseUnits("1", 6);
-    const txAdd = await adminConfig.addCollateralToken(collateralToken, UNIT_PER_PAIR);
-    await txAdd.wait();
-    console.log("addCollateralToken tx:", txAdd.hash);
-    console.log("Collateral token added with unitPerPair:", UNIT_PER_PAIR.toString());
+    ownerSteps.push({ fn: "addCollateralToken", args: [collateralToken, UNIT_PER_PAIR.toString()] });
+    console.log("Collateral token to add with unitPerPair:", UNIT_PER_PAIR.toString());
   } else {
     console.log("Collateral token already in allowlist");
   }
@@ -52,10 +57,8 @@ async function main() {
   const fees = await adminConfig.getFees();
   const currentFeeReceiver = fees[0];
   if (currentFeeReceiver === ethers.constants.AddressZero) {
-    const txFee = await adminConfig.setFeeReceiver(deployer.address);
-    await txFee.wait();
-    console.log("setFeeReceiver tx:", txFee.hash);
-    console.log("Fee receiver set to:", deployer.address);
+    ownerSteps.push({ fn: "setFeeReceiver", args: [deployer.address] });
+    console.log("Fee receiver to set:", deployer.address);
   } else {
     console.log("Fee receiver already set:", currentFeeReceiver);
   }
@@ -82,11 +85,18 @@ async function main() {
   // Check if condition is already prepared (payoutNumerators array will be non-empty)
   const numerators = await ctf.getPayoutNumerators(conditionId);
   if (numerators.length === 0) {
-    const tx1 = await ctf.prepareCondition(deployer.address, questionId, outcomeSlotCount);
-    await tx1.wait();
-    console.log("prepareCondition tx:", tx1.hash);
+    ownerSteps.push({ fn: "prepareCondition", args: [deployer.address, questionId, outcomeSlotCount] });
   } else {
     console.log("Condition already prepared (", numerators.length, "outcomes)");
+  }
+  console.log("");
+
+  // The owner-only steps, in one owner transaction (one Safe signing round).
+  const results = await ownerCalls({ diamond: diamondAddress, calls: ownerSteps, label: "setup-test-market owner steps" });
+  for (const r of results) console.log(`${r.fn}: ${r.status} through ${r.route}${r.txHash ? ` (${r.txHash})` : ""}`);
+  if (!isDone(results)) {
+    reportPending(results);
+    return;
   }
   console.log("");
 

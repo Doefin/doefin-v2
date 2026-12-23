@@ -1,4 +1,8 @@
+// cancelCondition: the condition's creator sends it directly; anyone else goes through
+// scripts/lib/owner-call.js as the Diamond's owner (on Base Sepolia the AccessManager, where the owner
+// Safe cancels at once — SCRUM-492).
 const { ethers } = require("hardhat");
+const { ownerCall } = require("../lib/owner-call");
 
 async function main() {
     const [deployer] = await ethers.getSigners();
@@ -25,9 +29,8 @@ async function main() {
     
     switch (operation) {
         case "cancel":
-            const cancelTx = await conditionManager.cancelCondition(CONDITION_ID);
-            await cancelTx.wait();
-            console.log("✅ Condition cancelled");
+            const cancelled = await ownerCall({ diamond: DIAMOND_ADDRESS, fn: "cancelCondition", args: [CONDITION_ID], iface: conditionManager.interface, allowDirect: true });
+            console.log(`✅ Condition cancelled: ${cancelled.status} through ${cancelled.route}${cancelled.txHash ? ` (${cancelled.txHash})` : ""}`);
             break;
             
         case "reportPayouts":

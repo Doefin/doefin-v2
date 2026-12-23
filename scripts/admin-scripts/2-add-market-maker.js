@@ -1,4 +1,8 @@
+// addMarketMaker is owner-only: scripts/lib/owner-call.js sends it the way the Diamond's owner takes
+// it. On Base Sepolia the owner is the AccessManager (SCRUM-492), which delays it: the first run
+// schedules it, a run after the delay executes it.
 const { ethers } = require("hardhat");
+const { ownerCall, reportPending } = require("../lib/owner-call");
 require("dotenv").config();
 
 async function main() {
@@ -40,17 +44,17 @@ async function main() {
         // Add market maker
         console.log("\n3️⃣ Adding Market Maker role...");
         try {
-            const addMMTx = await diamond.addMarketMaker(MARKET_MAKER_ADDRESS, {
-                gasLimit: 300000 // Sufficient gas limit
-            });
-            console.log("📤 Transaction sent:", addMMTx.hash);
-            
-            // Wait for confirmation
-            const receipt = await addMMTx.wait();
-            console.log("✅ Transaction confirmed in block:", receipt.blockNumber);
+            const r = await ownerCall({ diamond: DIAMOND_ADDRESS, fn: "addMarketMaker", args: [MARKET_MAKER_ADDRESS] });
+            if (r.status !== "done") {
+                reportPending([r]);
+                return;
+            }
+            const receipt = r.receipt;
+            console.log(`✅ Transaction confirmed in block ${receipt.blockNumber} (${r.txHash}, through ${r.route})`);
             
             // Parse events
             const marketMakerAddedEvent = receipt.logs.find(log => {
+                if (log.address.toLowerCase() !== DIAMOND_ADDRESS.toLowerCase()) return false;
                 try {
                     const parsed = diamond.interface.parseLog(log);
                     return parsed.name === "MarketMakerStatusUpdated";

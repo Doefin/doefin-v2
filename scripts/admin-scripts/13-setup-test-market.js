@@ -1,4 +1,10 @@
+// Owner-only steps (addCollateralToken, addMarketMaker, createCondition) go through
+// scripts/lib/owner-call.js, the way the Diamond's owner takes them. On Base Sepolia the owner is the
+// AccessManager (SCRUM-492), which delays all three: the first run schedules them in one Safe
+// transaction and stops; run it again after the delay with the QUESTION_RUN it prints to execute them
+// and go on with the market.
 const { ethers } = require("hardhat");
+const { ownerCalls, isDone, reportPending } = require("../lib/owner-call");
 const { splitConditionAndGetPositionIds } = require("../../test/utils/conditionUtils.js");
 const { parseTransferBatch } = require("../../test/utils/ctfUtils.js");
 
@@ -34,20 +40,15 @@ async function main() {
     const mockToken = await ethers.getContractAt("MockERC20", MOCK_TOKEN_ADDRESS);
     console.log("✅ Using Mock USDC at:", MOCK_TOKEN_ADDRESS);
 
+    const ownerSteps = [];
+
     // Check if collateral token is already registered
     console.log("\n📝 Checking collateral token registration...");
     const isAllowedCollateral = await adminConfig.isAllowedCollateral(MOCK_TOKEN_ADDRESS);
     if (!isAllowedCollateral) {
-        console.log("📝 Registering collateral token...");
-        try {
-            const usdcUnit = ethers.utils.parseUnits("1", 6); // 1 USDC = 10^6 units
-            const tx = await adminConfig.addCollateralToken(MOCK_TOKEN_ADDRESS, usdcUnit);
-            await tx.wait();
-            console.log("✅ Collateral token registered");
-        } catch (error) {
-            console.error("❌ Failed to register collateral token:", error.message);
-            throw error;
-        }
+        console.log("📝 Collateral token to register");
+        const usdcUnit = ethers.utils.parseUnits("1", 6); // 1 USDC = 10^6 units
+        ownerSteps.push({ fn: "addCollateralToken", args: [MOCK_TOKEN_ADDRESS, usdcUnit.toString()] });
     } else {
         console.log("✅ Collateral token already registered");
     }
@@ -58,19 +59,15 @@ async function main() {
     // Check if deployer is a market maker
     const isMarketMaker = await accessControl.isMarketMaker(deployer.address);
     if (!isMarketMaker) {
-        console.log("📝 Adding deployer as market maker...");
-        await accessControl.addMarketMaker(deployer.address);
-        console.log("✅ Deployer added as market maker");
+        console.log("📝 Deployer to add as market maker");
+        ownerSteps.push({ fn: "addMarketMaker", args: [deployer.address] });
     }
     
-    const questionText = `Will BTC reach $100k by EOY 2026? (Run ${Date.now()})`;
+    // A delayed createCondition is executed by a later run with the same calldata: QUESTION_RUN keeps it.
+    const questionRun = process.env.QUESTION_RUN || String(Date.now());
+    const questionText = `Will BTC reach $100k by EOY 2026? (Run ${questionRun})`;
     
     // CTF-006 (SCRUM-214): legacy createCondition (resolver of the caller's choice) is owner-only.
-    const owner = await (await ethers.getContractAt("OwnershipFacet", DIAMOND_ADDRESS)).owner();
-    if (owner.toLowerCase() !== deployer.address.toLowerCase()) {
-        throw new Error(`❌ createCondition is owner-only since CTF-006; ${deployer.address} is not the owner (${owner})`);
-    }
-
     // Use the old createCondition for simplicity
     const oracle = DIAMOND_ADDRESS;
     const questionId = ethers.utils.keccak256(ethers.utils.toUtf8Bytes(questionText));
@@ -79,11 +76,22 @@ async function main() {
     
     console.log("📊 Oracle:", oracle);
     console.log("📊 QuestionId:", questionId);
+    ownerSteps.push({ fn: "createCondition", args: [oracle, questionId, outcomeSlotCount, metadataURI] });
+
+    const results = await ownerCalls({ diamond: DIAMOND_ADDRESS, calls: ownerSteps, label: "13-setup-test-market owner steps" });
+    for (const r of results) console.log(`📝 ${r.fn}: ${r.status} through ${r.route}${r.txHash ? ` (${r.txHash})` : ""}`);
+    if (!isDone(results)) {
+        reportPending(results);
+        console.log(`     Run again with QUESTION_RUN=${questionRun} so createCondition has the same calldata.`);
+        return;
+    }
+    const receipt = results[results.length - 1].receipt;
     
-    const tx = await conditionManager.createCondition(oracle, questionId, outcomeSlotCount, metadataURI);
-    const receipt = await tx.wait();
-    
-    const conditionId = receipt.events.find(e => e.event === 'ConditionCreated').args.conditionId;
+    const created = receipt.logs
+        .filter((l) => l.address.toLowerCase() === DIAMOND_ADDRESS.toLowerCase())
+        .map((l) => { try { return conditionManager.interface.parseLog(l); } catch { return null; } })
+        .find((e) => e && e.name === "ConditionCreated");
+    const conditionId = created.args.conditionId;
     console.log("📊 Returned conditionId:", conditionId);
 
     // Check condition details
