@@ -61,6 +61,31 @@ function writeLedger(file, ledger) {
 
 const iso = (t) => (t ? new Date(Number(t) * 1000).toISOString() : null);
 
+/** The ledger entry of a call the manager has just scheduled (its OperationScheduled event). */
+function scheduledEntry({ operationId, event, caller, call, args, executed, expiration }) {
+  const at = Number(event.args.schedule);
+  return {
+    operationId,
+    nonce: Number(event.args.nonce),
+    caller,
+    target: call.target,
+    fn: call.fn,
+    signature: call.signature,
+    args: JSON.parse(JSON.stringify(args)),
+    data: call.data,
+    state: "scheduled",
+    scheduledTx: executed.executionTxHash,
+    scheduledBlock: executed.blockNumber,
+    executableAt: at,
+    executableAtIso: iso(at),
+    expiresAtIso: iso(at + Number(expiration)),
+  };
+}
+
+/** The ledger's open entry for an operation id (hashOperation has no nonce: a rescheduled call keeps its id). */
+const openEntry = (ledger, operationId) =>
+  ledger.operations.find((op) => op.operationId.toLowerCase() === operationId.toLowerCase() && op.state === "scheduled");
+
 /** FN and ARGS as the target, the calldata and a readable name. */
 function encodeCall({ fn, args, diamond, manager }) {
   if (!fn) throw new Error("FN is required");
@@ -129,6 +154,8 @@ async function runOperation(opts = {}) {
   // cancel names the Safe that scheduled the call; the ledger knows it, CALLER says it otherwise.
   const caller = ethers.utils.getAddress(entry?.caller || opts.caller || env.CALLER || safeAddress);
   const operationId = await manager.hashOperation(caller, call.target, call.data);
+  // An execute or cancel named by FN/ARGS still closes the call's ledger entry.
+  if (!entry && (action === "execute" || action === "cancel")) entry = openEntry(ledger, operationId);
   let managerData;
   if (action === "call") {
     if (!immediate) throw new Error(`${call.fn} is not immediate for ${safeAddress} (delay ${wait} s): use ACTION=schedule`);
@@ -175,22 +202,7 @@ async function runOperation(opts = {}) {
     const ev = receipt.logs.filter((l) => l.address.toLowerCase() === managerAddress.toLowerCase()).map((l) => manager.interface.parseLog(l)).find((e) => e.name === "OperationScheduled");
     if (!ev || ev.args.operationId !== operationId) throw new Error(`No OperationScheduled for ${operationId} in ${executed.executionTxHash}`);
     const at = Number(ev.args.schedule);
-    ledger.operations.push({
-      operationId,
-      nonce: Number(ev.args.nonce),
-      caller: safeAddress,
-      target: call.target,
-      fn: call.fn,
-      signature: call.signature,
-      args: JSON.parse(JSON.stringify(opts.args || JSON.parse(env.ARGS || "[]"))),
-      data: call.data,
-      state: "scheduled",
-      scheduledTx: executed.executionTxHash,
-      scheduledBlock: executed.blockNumber,
-      executableAt: at,
-      executableAtIso: iso(at),
-      expiresAtIso: iso(at + Number(await manager.expiration())),
-    });
+    ledger.operations.push(scheduledEntry({ operationId, event: ev, caller: safeAddress, call, args: opts.args || JSON.parse(env.ARGS || "[]"), executed, expiration: await manager.expiration() }));
     console.log(`  ✅ scheduled ${operationId}: executable from ${iso(at)}`);
   } else if (entry) {
     entry.state = action === "execute" ? "executed" : "cancelled";
@@ -202,7 +214,7 @@ async function runOperation(opts = {}) {
   return { operationId, executed, managerData };
 }
 
-module.exports = { runOperation, encodeCall, latestSetupRecord };
+module.exports = { runOperation, encodeCall, latestSetupRecord, diamondInterface, readLedger, writeLedger, scheduledEntry, openEntry, iso };
 
 if (require.main === module) {
   runOperation()
