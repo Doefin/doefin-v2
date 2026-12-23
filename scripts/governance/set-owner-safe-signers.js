@@ -5,7 +5,8 @@
  * threshold.
  *
  *   SAFE_ADDRESS=<owner Safe>  NEW_SIGNERS=0x...,0x...  NEW_THRESHOLD=2
- *   GUARDIAN_SAFE=<guardian>   a new signer that signs for the guardian Safe is refused
+ *   GUARDIAN_SAFE=<guardian>   defaults to the newest scrum492-access-manager record's; a signer of the
+ *                              guardian Safe, new or already in the owner Safe, is refused
  *   DRY_RUN=true               prints the plan and sends nothing
  *
  * Run it after setup-access-manager.js: at a threshold of 1 the handover executes directly, above it
@@ -20,6 +21,7 @@ const { proposeAndExecute } = require("../lib/safe-multisend");
 const { networkConfig } = require("../upgrades/upgrade-scrum521-oracle-reorg-underflow.js");
 const { gitProvenance, writeRecord } = require("../upgrades/upgrade-scrum559-market-orders.js");
 const { refuseMainnet, readSafe } = require("./setup-access-manager.js");
+const { latestSetupRecord } = require("./operation.js");
 
 const BASE_SEPOLIA_CHAIN_ID = 84532;
 const SAFE = new ethers.utils.Interface(["function addOwnerWithThreshold(address owner, uint256 threshold)"]);
@@ -41,11 +43,12 @@ async function main() {
   const total = safe.owners.length + signers.length;
   if (!(threshold >= safe.threshold && threshold <= total)) throw new Error(`NEW_THRESHOLD ${threshold} must be ${safe.threshold}..${total}`);
   if (threshold < 2) throw new Error("NEW_THRESHOLD below 2 leaves one key in control");
-  if (process.env.GUARDIAN_SAFE) {
-    const guardian = await readSafe(process.env.GUARDIAN_SAFE, "GUARDIAN_SAFE");
-    const shared = signers.filter((s) => has(guardian.owners, s));
-    if (shared.length) throw new Error(`${shared.join(", ")} also sign(s) for the guardian Safe`);
-  }
+  // The guardian check is not optional: a guardian key among the owner Safe's signers defeats the
+  // separation (create-guardian-safe.js). Every signer the owner Safe will have is checked.
+  const guardianAddress = process.env.GUARDIAN_SAFE || latestSetupRecord(path.join(hre.config.paths.root, "deployments", cfg.name))?.guardianSafe?.address;
+  const guardian = await readSafe(guardianAddress, "GUARDIAN_SAFE (set it, or run setup-access-manager.js first)");
+  const shared = [...safe.owners, ...signers].filter((s) => has(guardian.owners, s));
+  if (shared.length) throw new Error(`${shared.join(", ")} also sign(s) for the guardian Safe ${guardian.address}: one stolen key would defeat both`);
 
   // Each call keeps the current threshold until the last, which sets the new one.
   const transactions = signers.map((s, i) => ({ to: safe.address, data: SAFE.encodeFunctionData("addOwnerWithThreshold", [s, i === signers.length - 1 ? threshold : safe.threshold]) }));
@@ -54,6 +57,7 @@ async function main() {
   console.log("==========================================================");
   console.log(`  Safe:      ${safe.address}, now ${safe.threshold}-of-${safe.owners.length}: ${safe.owners.join(", ")}`);
   console.log(`  Add:       ${signers.join(", ")}`);
+  console.log(`  Guardian:  ${guardian.address}, no signer in common`);
   console.log(`  After:     ${threshold}-of-${total}, in one Safe transaction`);
   console.log("==========================================================");
   if (process.env.DRY_RUN === "true") {
