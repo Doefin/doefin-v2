@@ -1,0 +1,32 @@
+{
+  "ticket": "SCRUM-492",
+  "findings": [
+    "DOE-01",
+    "DOE-14"
+  ],
+  "network": "baseSepolia",
+  "chainId": 84532,
+  "guardianSafe": "0x6440ed7c60dCC7cc4C17B067BfAea5573d46504e",
+  "owners": [
+    "0x0bA79E3064A5c89F932Bb042dE98FAd3C4187E1C",
+    "0x2dAe0AB9a6baAAc29c389951e343E756396833F0"
+  ],
+  "threshold": 1,
+  "saltNonce": "492",
+  "singleton": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+  "fallbackHandler": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+  "version": "1.4.1",
+  "txHash": "0x99c9fb44a0117ed6858ef24c33c0b8c83f072aa26fa65713c14fddf1a0aa1e0f",
+  "block": 75651918,
+  "excludedSigners": [
+    "0x4EB98f6284C41142f8bEc04Bdb08A75f37592894",
+    "0xa9747c7F018D2887EA2c58843C9519133CAcf37E",
+    "0xA0f6f131ABa3BaF2cBe82CB1f1E3f02FF4c50A32"
+  ],
+  "git": {
+    "commit": "3bfd98ed441359af2e4219cdcfce50693250f265",
+    "dirty": [
+      "?? scripts/governance/create-guardian-safe.js"
+    ]
+  }
+}
