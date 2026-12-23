@@ -60,7 +60,6 @@ import {DiamondCutFacet} from "../facets/DiamondCutFacet.sol";
 import {DiamondLoupeFacet} from "../facets/DiamondLoupeFacet.sol";
 import {OwnershipFacet} from "../facets/OwnershipFacet.sol";
 import {ERC1155Facet} from "../facets/ERC1155Facet.sol";
-import {ERC1155ReceiverFacet} from "../facets/ERC1155ReceiverFacet.sol";
 import {ConditionalTokensFacet} from "../facets/ConditionalTokensFacet.sol";
 import {ConditionManagerFacet} from "../facets/ConditionManagerFacet.sol";
 import {AccessControlFacet} from "../facets/AccessControlFacet.sol";
@@ -343,20 +342,20 @@ contract DoefinInvariantHarness {
         Diamond diamondProxy = new Diamond(address(this), address(diamondCutFacet));
         DiamondInit diamondInit = new DiamondInit();
 
-        IDiamondCut.FacetCut[] memory cuts = new IDiamondCut.FacetCut[](13);
+        // DOE-25: no ERC1155ReceiverFacet, as in production.
+        IDiamondCut.FacetCut[] memory cuts = new IDiamondCut.FacetCut[](12);
         cuts[0] = _loupeCut();
         cuts[1] = _ownershipCut();
         cuts[2] = _erc1155Cut();
-        cuts[3] = _erc1155ReceiverCut();
-        cuts[4] = _conditionalTokensCut();
-        cuts[5] = _conditionManagerCut();
-        cuts[6] = _accessControlCut();
-        cuts[7] = _adminConfigCut();
-        cuts[8] = _marketDataCut();
-        cuts[9] = _signatureVerifierCut();
-        cuts[10] = _nonceManagerCut();
-        cuts[11] = _settlementCut();
-        cuts[12] = _settlementAdminCut();
+        cuts[3] = _conditionalTokensCut();
+        cuts[4] = _conditionManagerCut();
+        cuts[5] = _accessControlCut();
+        cuts[6] = _adminConfigCut();
+        cuts[7] = _marketDataCut();
+        cuts[8] = _signatureVerifierCut();
+        cuts[9] = _nonceManagerCut();
+        cuts[10] = _settlementCut();
+        cuts[11] = _settlementAdminCut();
 
         IDiamondCut(address(diamondProxy)).diamondCut(
             cuts,
@@ -402,13 +401,6 @@ contract DoefinInvariantHarness {
         s[4] = ERC1155Facet.safeTransferFrom.selector;
         s[5] = ERC1155Facet.safeBatchTransferFrom.selector;
         return _cut(address(new ERC1155Facet()), s);
-    }
-
-    function _erc1155ReceiverCut() internal returns (IDiamondCut.FacetCut memory) {
-        bytes4[] memory s = new bytes4[](2);
-        s[0] = ERC1155ReceiverFacet.onERC1155Received.selector;
-        s[1] = ERC1155ReceiverFacet.onERC1155BatchReceived.selector;
-        return _cut(address(new ERC1155ReceiverFacet()), s);
     }
 
     function _conditionalTokensCut() internal returns (IDiamondCut.FacetCut memory) {

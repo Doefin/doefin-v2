@@ -7,7 +7,8 @@
 //   (b) the internal split / merge variants (used by Mint / Merge settlement) assumed the caller
 //       held the reentrancy lock but never checked it;
 //   (c) ERC-1155 transfers TO the Diamond called its own onERC1155Received, so settlement
-//       silently depended on the ERC1155ReceiverFacet selectors staying routed.
+//       silently depended on the ERC1155ReceiverFacet selectors staying routed (DOE-25 later
+//       removed that facet).
 //
 // FIX (SCRUM-214): (a) the public paths revert SelfCallNotAllowed for `sender == address(this)`;
 // (b) the internal variants require the lock (ReentrancyLockNotHeld); (c) LibERC1155 skips the
@@ -86,15 +87,13 @@ describe("AUDIT · CTF-008 — self-calls, the internal-variant lock, and self-a
 
     before(async function () {
       ctx = await setupAuditFixture();
-      const receiver = await ethers.getContractAt("ERC1155ReceiverFacet", ctx.diamondAddress);
-      const selectors = [
-        receiver.interface.getSighash("onERC1155Received"),
-        receiver.interface.getSighash("onERC1155BatchReceived"),
-      ];
-      const cut = await ethers.getContractAt("IDiamondCut", ctx.diamondAddress);
-      await cut
-        .connect(ctx.signers.owner)
-        .diamondCut([{ facetAddress: ethers.constants.AddressZero, action: FacetCutAction.Remove, functionSelectors: selectors }], ethers.constants.AddressZero, "0x");
+      // Since DOE-25 the Diamond is deployed without the receiver functions, so every test below
+      // runs with them absent (the pre-fix run removed them here with a cut).
+      const receiver = await ethers.getContractAt("IERC1155TokenReceiver", ctx.diamondAddress);
+      const loupe = await ethers.getContractAt("IDiamondLoupe", ctx.diamondAddress);
+      for (const fn of ["onERC1155Received", "onERC1155BatchReceived"]) {
+        expect(await loupe.facetAddress(receiver.interface.getSighash(fn))).to.equal(ethers.constants.AddressZero);
+      }
     });
 
     async function match(takerOrder, takerSigner, makerOrder, makerSigner, fill) {

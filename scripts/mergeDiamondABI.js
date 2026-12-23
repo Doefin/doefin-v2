@@ -38,7 +38,6 @@ const CONTRACTS = [
   ['ConditionalTokensFacet', 'ConditionalTokensFacet', 'facets'],
   ['ConditionManagerFacet', 'ConditionManagerFacet', 'facets'],
   ['ERC1155Facet', 'ERC1155Facet', 'facets'],
-  ['ERC1155ReceiverFacet', 'ERC1155ReceiverFacet', 'facets'],
 
   // Oracle
   ['DoefinV1BlockHeaderOracleFacet', 'DoefinV1BlockHeaderOracle', 'facets'],
