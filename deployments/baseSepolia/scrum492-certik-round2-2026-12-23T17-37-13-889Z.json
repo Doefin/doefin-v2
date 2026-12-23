@@ -1,0 +1,260 @@
+{
+  "ticket": "SCRUM-492",
+  "findings": "CertiK round 2: DOE-16, 17, 18, 23, 25, 26, 27 (code)",
+  "network": "baseSepolia",
+  "chainId": 84532,
+  "diamond": "0x2f03d47520fb8bc8adaab392bf280d99de7cae3f",
+  "owner": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+  "cutRoute": "safe",
+  "gitCommit": "774f46140ebd44f6ea184057de86165da296236e",
+  "gitUncommitted": [],
+  "build": {
+    "id": "ede6f4ac1af19e66846a3a761dc484ee",
+    "solc": "0.8.20+commit.a1b79de6",
+    "sources": 111,
+    "sha256": "b841a448a806943acd6baa027405fc8647b0535160f3edbb4b409aaca2b124b2",
+    "kept": "scrum492-certik-round2-2026-12-23T17-37-13-889Z.build-info.json.gz"
+  },
+  "facets": {
+    "conditionManager": "0xF7c45A40De2E46B148750253E6F31a29B8CFFE00",
+    "conditionalTokens": "0xF4c3714C4f9c8Ef83764016d0A4672B736600d4b",
+    "settlement": "0xA3bd963403A4ecc11439115Fa83dbB8B275C48BE"
+  },
+  "init": {
+    "address": "0x721D6C50B8D349bC901441a05646Efe304B20695",
+    "calldata": "0xe1c7392a"
+  },
+  "removed": {
+    "selectors": [
+      {
+        "name": "onERC1155Received",
+        "selector": "0xf23a6e61"
+      },
+      {
+        "name": "onERC1155BatchReceived",
+        "selector": "0xbc197c81"
+      }
+    ],
+    "facet": "0xd65024fcdf994627679927f979159af38b605c86"
+  },
+  "maxOracleStaleness": {
+    "before": 10800,
+    "after": 3600,
+    "setByThisCut": true
+  },
+  "unchangedFacets": {
+    "DiamondCutFacet": "0x6e611c3cf3884d7d09700d9ccb1dfe55debcd999",
+    "DiamondLoupeFacet": "0xd468f093d6a73fb3192066506a1f288e40fe191f",
+    "OwnershipFacet": "0xe21d77d37d3321e3653428da733206222c8c2385",
+    "ERC1155Facet": "0x8d76ed82cc6f6a7c825449874a11cf1779297eb0",
+    "DoefinV1BlockHeaderOracle": "0x1ae36cd535ccaf5ec4d382b056eb2b8a4f2b1587",
+    "AccessControlFacet": "0x8dc64b9f53c10954b9c4a22b02beaa3967239205",
+    "AdminConfigFacet": "0xc9ebd2c5cf61a9d784566341ede3af0a1e2990ec",
+    "MarketDataFacet": "0xcd5c4a30bc29bd6fbbe6349fb9f8c2086154823a",
+    "OracleAdapterFacet": "0xddb76e2a89080ceee09fbcdb093e505f9de71b16",
+    "SignatureVerifierFacet": "0xa12242eccd945803a1f6a2b3d1daa7148e770c8e",
+    "NonceManagerFacet": "0x974d2cea1fe4dfac01bad32b77e525f5484d2c23",
+    "SettlementAdminFacet": "0x9a9c487685a8bcb85c31abead78de2208e9d40dd"
+  },
+  "runtime": {
+    "conditionManager": {
+      "bytes": 8209,
+      "keccak": "0x97d487ca639f187fe2dfc2de6c59e55d7cd8939fff8cac12a2d3ff42585a2f82"
+    },
+    "conditionalTokens": {
+      "bytes": 10050,
+      "keccak": "0xb9db4feee367e0ed201e68e4f489da67980be4d4843467cac73d48e8b3d0d6b5"
+    },
+    "settlement": {
+      "bytes": 15536,
+      "keccak": "0x99a504597c968dda9885fcd9b023323b5a7d56d2d791fb3384a4f848a7ca4d0e"
+    },
+    "init": {
+      "bytes": 151,
+      "keccak": "0x3adc78588c71f104d11f5e55b5afda9fe5d811978b9c1eab14a73ac0687d265d"
+    }
+  },
+  "cut": [
+    {
+      "facetAddress": "0xF7c45A40De2E46B148750253E6F31a29B8CFFE00",
+      "action": "Replace",
+      "functionSelectors": [
+        "0x01a94708",
+        "0x0579832f",
+        "0x3adf26d6",
+        "0x2934a0ee",
+        "0xe6dc9818"
+      ]
+    },
+    {
+      "facetAddress": "0xF4c3714C4f9c8Ef83764016d0A4672B736600d4b",
+      "action": "Replace",
+      "functionSelectors": [
+        "0xe7182dd8",
+        "0x50d61f98",
+        "0x856296f7",
+        "0xa95d9476",
+        "0x6d996c91",
+        "0x39dd7530",
+        "0x9e7212ad",
+        "0xf77071b6",
+        "0x01b7037c",
+        "0xc49298ac",
+        "0x72ce4275"
+      ]
+    },
+    {
+      "facetAddress": "0xA3bd963403A4ecc11439115Fa83dbB8B275C48BE",
+      "action": "Replace",
+      "functionSelectors": [
+        "0xe3fe8744",
+        "0xcc527775",
+        "0xe81d20c4"
+      ]
+    },
+    {
+      "facetAddress": "0x0000000000000000000000000000000000000000",
+      "action": "Remove",
+      "functionSelectors": [
+        "0xf23a6e61",
+        "0xbc197c81"
+      ]
+    }
+  ],
+  "calls": [
+    "0x1f931c1c",
+    "0x664e0912"
+  ],
+  "previousRouting": {
+    "0xf23a6e61": "0xd65024fcdf994627679927f979159af38b605c86",
+    "0xbc197c81": "0xd65024fcdf994627679927f979159af38b605c86",
+    "0x01a94708": "0x6b4ad49757eb0b09fad756735a0fab9bafa43473",
+    "0x0579832f": "0x6b4ad49757eb0b09fad756735a0fab9bafa43473",
+    "0x3adf26d6": "0x6b4ad49757eb0b09fad756735a0fab9bafa43473",
+    "0x2934a0ee": "0x6b4ad49757eb0b09fad756735a0fab9bafa43473",
+    "0xe6dc9818": "0x6b4ad49757eb0b09fad756735a0fab9bafa43473",
+    "0xe7182dd8": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0x50d61f98": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0x856296f7": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0xa95d9476": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0x6d996c91": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0x39dd7530": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0x9e7212ad": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0xf77071b6": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0x01b7037c": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0xc49298ac": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0x72ce4275": "0x1132a50ac9592641afa580b927588b9973cc661a",
+    "0xe3fe8744": "0xc7b196e564002ad8f9d57dae6f67bd8b0efe892c",
+    "0xcc527775": "0xc7b196e564002ad8f9d57dae6f67bd8b0efe892c",
+    "0xe81d20c4": "0xc7b196e564002ad8f9d57dae6f67bd8b0efe892c"
+  },
+  "cutTxHash": "0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd",
+  "cutBlock": 75627821,
+  "safeTxHash": "0x6ecc6aa4c51cd1425ff55e28ab0d1fc074f303d6b4aed6745ab3eb2fbc253eb5",
+  "preflight": {
+    "state": {
+      "operator": "0xc99BdBE077BD060646aF7902b7612ecdDB7B2901",
+      "paused": false,
+      "maxFeeRateBps": 100,
+      "feeReceiver": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+      "resolutionFeeBps": 0,
+      "maxOracleStaleness": 10800,
+      "domainSeparator": "0xab126750ef414ce0df29cad97e947cf5925beb0bdce0ec55ca5c091cba560cae",
+      "units": {
+        "mUSDT": "1000000",
+        "mWBTC": "100000000"
+      },
+      "accruedFees": {
+        "mUSDT": "842875",
+        "mWBTC": "87676315"
+      },
+      "interfaces": {
+        "IERC1155TokenReceiver 0x4e2312e0": true,
+        "IMarketData 0xacd3c055": false
+      },
+      "oracle": {
+        "height": 981329,
+        "tipHash": "0x0000000000000000000097d5ec70ab65d75a28a200d5307cd1fcdc2b884aaadd",
+        "tipTimestamp": 1798046404
+      },
+      "questions": {
+        "created": 18,
+        "resolved": 16
+      }
+    },
+    "miningDurationScan": {
+      "from": 981330,
+      "to": 985367,
+      "found": []
+    }
+  },
+  "postCheck": {
+    "ok": true,
+    "notes": [
+      "maxOracleStaleness 10800 → 3600 (this cut)"
+    ]
+  },
+  "timestamp": "2026-12-23T17:37:13.889Z",
+  "aroundCut": {
+    "before": {
+      "operator": "0xc99BdBE077BD060646aF7902b7612ecdDB7B2901",
+      "paused": false,
+      "maxFeeRateBps": 100,
+      "feeReceiver": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+      "resolutionFeeBps": 0,
+      "maxOracleStaleness": 10800,
+      "domainSeparator": "0xab126750ef414ce0df29cad97e947cf5925beb0bdce0ec55ca5c091cba560cae",
+      "units": {
+        "mUSDT": "1000000",
+        "mWBTC": "100000000"
+      },
+      "accruedFees": {
+        "mUSDT": "842875",
+        "mWBTC": "87676315"
+      },
+      "interfaces": {
+        "IERC1155TokenReceiver 0x4e2312e0": true,
+        "IMarketData 0xacd3c055": false
+      },
+      "oracle": {
+        "height": 981329,
+        "tipHash": "0x0000000000000000000097d5ec70ab65d75a28a200d5307cd1fcdc2b884aaadd",
+        "tipTimestamp": 1798046404
+      },
+      "questions": {
+        "created": 18,
+        "resolved": 16
+      }
+    },
+    "after": {
+      "operator": "0xc99BdBE077BD060646aF7902b7612ecdDB7B2901",
+      "paused": false,
+      "maxFeeRateBps": 100,
+      "feeReceiver": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+      "resolutionFeeBps": 0,
+      "maxOracleStaleness": 3600,
+      "domainSeparator": "0xab126750ef414ce0df29cad97e947cf5925beb0bdce0ec55ca5c091cba560cae",
+      "units": {
+        "mUSDT": "1000000",
+        "mWBTC": "100000000"
+      },
+      "accruedFees": {
+        "mUSDT": "842875",
+        "mWBTC": "87676315"
+      },
+      "interfaces": {
+        "IERC1155TokenReceiver 0x4e2312e0": false,
+        "IMarketData 0xacd3c055": true
+      },
+      "oracle": {
+        "height": 981329,
+        "tipHash": "0x0000000000000000000097d5ec70ab65d75a28a200d5307cd1fcdc2b884aaadd",
+        "tipTimestamp": 1798046404
+      },
+      "questions": {
+        "created": 18,
+        "resolved": 16
+      }
+    }
+  }
+}
