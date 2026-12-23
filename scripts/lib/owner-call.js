@@ -42,6 +42,7 @@ const MANAGER_ABI = [
   "function canCall(address caller, address target, bytes4 selector) view returns (bool immediate, uint32 delay)",
   "function hashOperation(address caller, address target, bytes data) view returns (bytes32)",
   "function getSchedule(bytes32 id) view returns (uint48)",
+  "function getNonce(bytes32 id) view returns (uint32)",
   "function expiration() view returns (uint32)",
   "function minSetback() view returns (uint32)",
   "function schedule(address target, bytes data, uint48 when) returns (bytes32 operationId, uint32 nonce)",
@@ -208,7 +209,6 @@ async function ownerCalls({ diamond, calls, label, ...opts }) {
   if (!safeSource) throw new Error(`The manager ${owner} owns the Diamond: set SAFE_ADDRESS to the Safe that holds its roles (no setup record for it under ${dir})`);
   const safeAddress = ethers.utils.getAddress(safeSource);
   const ledgerFile = opts.ledgerFile || path.join(dir, "governance-operations.json");
-  const ledger = op.readLedger(ledgerFile);
   const now = (await ethers.provider.getBlock("latest")).timestamp;
   const managerTxs = [];
   for (const { c, i } of rest) {
@@ -228,7 +228,7 @@ async function ownerCalls({ diamond, calls, label, ...opts }) {
     } else if (at > now) {
       Object.assign(r, { status: "waiting", executableAt: at });
     } else {
-      managerTxs.push({ i, action: "execute", label: `execute scheduled ${c.signature}`, to: owner, data: manager.interface.encodeFunctionData("execute", [diamond, c.data]) });
+      managerTxs.push({ i, action: "execute", nonce: await manager.getNonce(operationId), label: `execute scheduled ${c.signature}`, to: owner, data: manager.interface.encodeFunctionData("execute", [diamond, c.data]) });
     }
   }
   if (!managerTxs.length) return results;
@@ -255,6 +255,9 @@ async function ownerCalls({ diamond, calls, label, ...opts }) {
     })
     .filter((e) => e && e.name === "OperationScheduled");
   const expiration = await manager.expiration();
+  // Read the ledger only now: another run may have written it while this one waited for the Safe's
+  // signers, and only this run's changes are applied to what is there.
+  const ledger = op.readLedger(ledgerFile);
   for (const t of managerTxs) {
     const c = encoded[t.i];
     const r = results[t.i];
@@ -267,7 +270,7 @@ async function ownerCalls({ diamond, calls, label, ...opts }) {
       ledger.operations.push(op.scheduledEntry({ operationId: r.operationId, event: ev, caller: safeAddress, call: { target: diamond, fn: c.fn, signature: c.signature, data: c.data }, args: c.args, executed, expiration }));
     } else {
       r.status = "done";
-      const entry = t.action === "execute" && op.openEntry(ledger, r.operationId);
+      const entry = t.action === "execute" && op.openEntry(ledger, r.operationId, t.nonce);
       if (entry) Object.assign(entry, { state: "executed", executeTx: executed.executionTxHash, executeBy: safeAddress });
     }
   }

@@ -82,9 +82,42 @@ function scheduledEntry({ operationId, event, caller, call, args, executed, expi
   };
 }
 
-/** The ledger's open entry for an operation id (hashOperation has no nonce: a rescheduled call keeps its id). */
-const openEntry = (ledger, operationId) =>
-  ledger.operations.find((op) => op.operationId.toLowerCase() === operationId.toLowerCase() && op.state === "scheduled");
+/**
+ * The ledger's open entry for an operation id. hashOperation has no nonce: a rescheduled call keeps its
+ * id and the manager counts the attempts (getNonce). With `nonce`, only the current attempt matches, so
+ * an earlier attempt's entry, closed or left open by a run outside this tool, is never the one updated.
+ */
+const openEntry = (ledger, operationId, nonce) =>
+  ledger.operations.find((op) => op.operationId.toLowerCase() === operationId.toLowerCase() && op.state === "scheduled" && (nonce === undefined || op.nonce === Number(nonce)));
+
+/**
+ * What the manager lets `caller` do with `call`, by its own rules (OpenZeppelin AccessManager 5.3.0,
+ * _canCallExtended). For the manager's own functions canCall() reads only the function-role mapping;
+ * the manager itself authorises them by fixed admin rules: grantRole and revokeRole need the admin of
+ * the role they name, the others ADMIN, with the target's admin delay for updateAuthority,
+ * setTargetClosed and setTargetFunctionRole. Returns [immediate, delay] as canCall does.
+ */
+async function canCallThroughManager(manager, caller, call) {
+  if (call.target.toLowerCase() !== manager.address.toLowerCase()) return manager.canCall(caller, call.target, call.selector);
+  const { name, args } = manager.interface.parseTransaction({ data: call.data });
+  let role;
+  let operationDelay = 0;
+  let adminRestricted = true;
+  if (["labelRole", "setRoleAdmin", "setRoleGuardian", "setGrantDelay", "setTargetAdminDelay"].includes(name)) role = plan.ADMIN_ROLE;
+  else if (["updateAuthority", "setTargetClosed", "setTargetFunctionRole"].includes(name)) {
+    role = plan.ADMIN_ROLE;
+    operationDelay = Number(await manager.getTargetAdminDelay(args[0]));
+  } else if (["grantRole", "revokeRole"].includes(name)) role = await manager.getRoleAdmin(args[0]);
+  else {
+    adminRestricted = false;
+    role = await manager.getTargetFunctionRole(manager.address, call.selector);
+  }
+  if (!adminRestricted && (await manager.isTargetClosed(manager.address))) return [false, 0];
+  const [inRole, executionDelay] = await manager.hasRole(role, caller);
+  if (!inRole) return [false, 0];
+  const delay = Math.max(operationDelay, Number(executionDelay));
+  return [delay === 0, delay];
+}
 
 /** FN and ARGS as the target, the calldata and a readable name. */
 function encodeCall({ fn, args, diamond, manager }) {
@@ -137,12 +170,15 @@ async function runOperation(opts = {}) {
   const safeAddress = ethers.utils.getAddress(opts.safeAddress || env.SAFE_ADDRESS || "");
   let call;
   let entry;
+  let known; // the ledger entry OPERATION_ID names: the call and its caller come from it
   if (action === "execute" || action === "cancel") {
     const id = opts.operationId || env.OPERATION_ID;
     if (id) {
-      entry = ledger.operations.find((op) => op.operationId.toLowerCase() === id.toLowerCase());
-      if (!entry) throw new Error(`Operation ${id} is not in the ledger`);
-      call = { target: entry.target, data: entry.data, fn: entry.fn, signature: entry.signature, selector: entry.data.slice(0, 10) };
+      const matching = ledger.operations.filter((op) => op.operationId.toLowerCase() === id.toLowerCase());
+      if (!matching.length) throw new Error(`Operation ${id} is not in the ledger`);
+      // Every attempt of a rescheduled call has the same calldata; prefer the open one.
+      known = openEntry(ledger, id) || matching[matching.length - 1];
+      call = { target: known.target, data: known.data, fn: known.fn, signature: known.signature, selector: known.data.slice(0, 10) };
     } else {
       call = encodeCall({ fn: opts.fn || env.FN, args: opts.args || JSON.parse(env.ARGS || "[]"), diamond, manager });
     }
@@ -150,12 +186,12 @@ async function runOperation(opts = {}) {
     call = encodeCall({ fn: opts.fn || env.FN, args: opts.args || JSON.parse(env.ARGS || "[]"), diamond, manager });
   }
 
-  const [immediate, wait] = await manager.canCall(safeAddress, call.target, call.selector);
+  const [immediate, wait] = await canCallThroughManager(manager, safeAddress, call);
   // cancel names the Safe that scheduled the call; the ledger knows it, CALLER says it otherwise.
-  const caller = ethers.utils.getAddress(entry?.caller || opts.caller || env.CALLER || safeAddress);
+  const caller = ethers.utils.getAddress(known?.caller || opts.caller || env.CALLER || safeAddress);
   const operationId = await manager.hashOperation(caller, call.target, call.data);
-  // An execute or cancel named by FN/ARGS still closes the call's ledger entry.
-  if (!entry && (action === "execute" || action === "cancel")) entry = openEntry(ledger, operationId);
+  // An execute or cancel closes the ledger entry of the call's current attempt, however it was named.
+  if (action === "execute" || action === "cancel") entry = openEntry(ledger, operationId, await manager.getNonce(operationId));
   let managerData;
   if (action === "call") {
     if (!immediate) throw new Error(`${call.fn} is not immediate for ${safeAddress} (delay ${wait} s): use ACTION=schedule`);
@@ -197,24 +233,26 @@ async function runOperation(opts = {}) {
     label: `SCRUM-492 governance: ${action} ${call.fn}`,
   });
 
+  // Read the ledger again: another run may have written it while this one waited for the Safe's
+  // signers. Only this run's change is applied to what is there now.
+  const latest = readLedger(ledgerFile);
   if (action === "schedule") {
     const receipt = await ethers.provider.getTransactionReceipt(executed.executionTxHash);
     const ev = receipt.logs.filter((l) => l.address.toLowerCase() === managerAddress.toLowerCase()).map((l) => manager.interface.parseLog(l)).find((e) => e.name === "OperationScheduled");
     if (!ev || ev.args.operationId !== operationId) throw new Error(`No OperationScheduled for ${operationId} in ${executed.executionTxHash}`);
     const at = Number(ev.args.schedule);
-    ledger.operations.push(scheduledEntry({ operationId, event: ev, caller: safeAddress, call, args: opts.args || JSON.parse(env.ARGS || "[]"), executed, expiration: await manager.expiration() }));
+    latest.operations.push(scheduledEntry({ operationId, event: ev, caller: safeAddress, call, args: opts.args || JSON.parse(env.ARGS || "[]"), executed, expiration: await manager.expiration() }));
     console.log(`  ✅ scheduled ${operationId}: executable from ${iso(at)}`);
   } else if (entry) {
-    entry.state = action === "execute" ? "executed" : "cancelled";
-    entry[`${action}Tx`] = executed.executionTxHash;
-    entry[`${action}By`] = safeAddress;
+    const current = openEntry(latest, operationId, entry.nonce);
+    if (current) Object.assign(current, { state: action === "execute" ? "executed" : "cancelled", [`${action}Tx`]: executed.executionTxHash, [`${action}By`]: safeAddress });
   }
-  if (action !== "call") writeLedger(ledgerFile, ledger);
+  if (action !== "call") writeLedger(ledgerFile, latest);
   console.log(`  ✅ ${action} sent: ${executed.executionTxHash} (block ${executed.blockNumber})`);
   return { operationId, executed, managerData };
 }
 
-module.exports = { runOperation, encodeCall, latestSetupRecord, diamondInterface, readLedger, writeLedger, scheduledEntry, openEntry, iso };
+module.exports = { runOperation, encodeCall, latestSetupRecord, diamondInterface, readLedger, writeLedger, scheduledEntry, openEntry, canCallThroughManager, iso };
 
 if (require.main === module) {
   runOperation()
