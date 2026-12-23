@@ -279,11 +279,16 @@ function planProblems(plans, removal) {
 }
 
 /**
- * MiningDuration questions queued at the `blocks` heights above `fromHeight`: each is a market still
- * open, since a queue is read only when the oracle reaches its height. Read at `blockTag` when given.
+ * MiningDuration questions queued at the `blocks` heights above `fromHeight` whose market will still
+ * resolve, since a queue is read only when the oracle reaches its height. Read at `blockTag` when given.
+ * A question whose condition is already resolved (voided by the owner) is skipped at settlement
+ * (CTF-005), so it is listed under `resolved`, not `found`. voidCondition takes a question out of its
+ * queue only when the question has a record (round 1 on): an older one stays queued until its height,
+ * resolved. A cancelled condition that is not voided still resolves through the adapter: it is `found`.
  */
 async function pendingMiningDuration(diamond, fromHeight, { blocks = DURATION_SCAN_BLOCKS, provider = ethers.provider, blockTag } = {}) {
   const adapter = new ethers.Contract(diamond, (await hre.artifacts.readArtifact("OracleAdapterFacet")).abi, provider);
+  const ctf = new ethers.Contract(diamond, ["function getPayoutNumerators(bytes32 conditionId) view returns (uint256[])"], provider);
   const o = blockTag === undefined ? {} : { blockTag };
   const found = [];
   for (let start = fromHeight + 1; start <= fromHeight + blocks; start += SCAN_CONCURRENCY) {
@@ -292,7 +297,10 @@ async function pendingMiningDuration(diamond, fromHeight, { blocks = DURATION_SC
     const queues = await Promise.all(heights.map((h) => adapter.getDurationQuestionsAtBlock(h, o)));
     queues.forEach((q, i) => q.forEach((question) => found.push({ settlementBlock: heights[i], conditionId: question.conditionId, startBlockHeight: question.startBlockHeight.toNumber(), blockCount: question.blockCount.toNumber() })));
   }
-  return { from: fromHeight + 1, to: fromHeight + blocks, found };
+  const open = [];
+  const resolved = [];
+  for (const q of found) ((await ctf.getPayoutNumerators(q.conditionId, o)).some((n) => !n.isZero()) ? resolved : open).push(q);
+  return { from: fromHeight + 1, to: fromHeight + blocks, found: open, resolved };
 }
 
 /** What the cut must not change, and what live actors may only advance, read at one block when `blockTag` is given. */
@@ -488,9 +496,9 @@ async function runUpgrade(opts = {}) {
   console.log(`  Questions: created ${stateBefore.questions.created}, resolved ${stateBefore.questions.resolved}`);
 
   const scan = await pendingMiningDuration(diamond, stateBefore.oracle.height, opts.scan);
-  const scanLine = `MiningDuration queues at heights ${scan.from}..${scan.to}: ${scan.found.length} question(s)`;
+  const scanLine = `MiningDuration queues at heights ${scan.from}..${scan.to}: ${scan.found.length} question(s) still to resolve${scan.resolved.length ? `, ${scan.resolved.length} already resolved (voided) and skipped at settlement` : ""}`;
   if (scan.found.length && !allowPending) {
-    throw new Error(`${scanLine} still open:\n    - ${scan.found.map((q) => `${q.conditionId} (start ${q.startBlockHeight}, ${q.blockCount} blocks, settles at ${q.settlementBlock})`).join("\n    - ")}\n  They resolve as before after the cut. Void them first, or set ALLOW_PENDING_MINING_DURATION=true and tell CertiK.`);
+    throw new Error(`${scanLine}:\n    - ${scan.found.map((q) => `${q.conditionId} (start ${q.startBlockHeight}, ${q.blockCount} blocks, settles at ${q.settlementBlock})`).join("\n    - ")}\n  They resolve as before after the cut. Void them first (cancelCondition, then voidCondition: a voided market no longer counts here), or set ALLOW_PENDING_MINING_DURATION=true and tell CertiK.`);
   }
   console.log(`  Scan:      ${scanLine}${scan.found.length ? " — ALLOWED by ALLOW_PENDING_MINING_DURATION" : ""}`);
 
