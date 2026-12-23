@@ -10,7 +10,8 @@ Before pasting:
 
 - Fill in `<PR>` and `<MERGE>` once the round-2 PR is merged. The commit links work once the
   branch is pushed, and stay valid after a merge commit (not a squash).
-- DOE-01, DOE-14 and DOE-24 are drafts that wait on decisions (marked **DRAFT**). Do not paste them yet.
+- DOE-01 and DOE-14 wait on the governance setup on Base Sepolia, and DOE-24 on the product decision
+  (marked **DRAFT**). Do not paste them yet.
 
 ## General note — Remediation summary (round 2)
 
@@ -155,31 +156,37 @@ Tests: test/audit/DOE-18-cancel-resolved-condition.test.js
 Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
-## DOE-01 (Centralization) — Centralization risks — **DRAFT, waits on the governance decision**
+## DOE-01 (Centralization) — Centralization risks — **DRAFT, waits on the Safe addresses and the Base Sepolia setup**
 
-Status to select: **Partially Resolved** (or **Resolved** once all three items below are live)
+Status to select: **Partially Resolved** while only Base Sepolia runs it; **Mitigated** once Base mainnet does
 
 ```text
-<DRAFT — fill in once the timelock and the multi-signer Safe are deployed>
+<DRAFT — fill in the addresses and transactions from deployments/baseSepolia/scrum492-access-manager-*.json>
 
-The privileged roles are being moved behind a timelock and a multi-signer Safe:
+The owner key can no longer act alone, or at once.
 
-1. Timelock: the Diamond's owner becomes an OpenZeppelin TimelockController with a 7-day minimum delay (<TIMELOCK ADDRESS>). The Safe is the only proposer and canceller; the timelock has no admin. Every owner action that can hurt users waits 7 days in public: diamondCut, transferOwnership, setOperator, addMarketMaker, addCollateralToken, setFeeReceiver, setResolutionFeeBps, setMaxFeeRate, setMaxOracleStaleness, condition creation and voiding, oracle seeding (initializeBlockHeaderOracle, recordPeriodStart), nested collectPositionFees.
-2. Guardian: a small set of protective actions stays immediate, through the Safe as guardian: pause and unpause trading, cancelCondition, removeMarketMaker, removeCollateralToken (split only; merge and redeem keep working) and withdrawFees (it can only pay the fee receiver the timelock set).
-3. Multisig: the Safe moves from 1-of-1 to <M>-of-<N>. Signers: <ADDRESSES>.
-4. Transparency: pending timelock operations are shown in the Doefin app during their delay. Announcement: <BLOG LINK>.
+1. Delay. The Diamond's owner is an unmodified OpenZeppelin AccessManager (5.3.0), <MANAGER>. The Diamond's code does not change: every owner-only function still checks msg.sender == owner(), and only the manager passes that check now. The manager forwards a call only when the caller holds the function's role and, for a delayed role, scheduled the call at least the delay before. The delay is 7 days on Base mainnet (3 hours on Base Sepolia, for testing). Scheduling emits OperationScheduled with the target, the full calldata and the time the call may run; it may run during one week after that, and is void otherwise.
+   Delayed, owner Safe only: diamondCut, transferOwnership, setOperator, addMarketMaker, addCollateralToken, setFeeReceiver, setResolutionFeeBps, setMaxFeeRate, setMaxOracleStaleness, setTokenSymbol, createCondition, prepareCondition, voidCondition, initializeBlockHeaderOracle, recordPeriodStart, and collectPositionFees on its nested path. The manager's own settings (roles, members, delays, which function needs which role) take the same delay.
+   Immediate, owner Safe: pauseTrading, unpauseTrading, cancelCondition, removeMarketMaker, removeCollateralToken and withdrawFees. Each only stops something, or pays accrued fees to the fee receiver, which itself changes only after the delay. removeCollateralToken stops trading in that token; split, merge and redeem do not read the allow-list, so no position is locked.
+   A function the plan does not name needs the manager's admin role, which also waits the delay. A test reads the compiled AST of the fifteen facets and fails if the plan misses any owner-only function, so a later facet cannot add one that escapes it.
+2. Guardian. A separate Safe, <GUARDIAN SAFE> (<K>-of-<N>, no signer in common with the owner Safe), can pause trading and cancel any pending delayed call, including a change to the manager's own settings. It can do nothing else. It cannot cancel its own removal, so it cannot entrench itself; removing it takes the full delay, in public.
+3. Multisig. The owner Safe <OWNER SAFE> moves from 1-of-1 to 2-of-3. Signers: <ADDRESSES>. The account that deployed the manager holds no role: it renounced its admin role in the configuration transaction.
 
-The operator key (matchOrders / fillOrder) stays a hot key by design. It cannot move user funds outside signed orders, and the fee it passes is capped on-chain by maxFeeRateBps.
+Live on Base Sepolia: manager <MANAGER>, configured in <CONFIG TX>, ownership handed over in <HANDOVER TX> (block <BLOCK>). Base mainnet moves to the same setup, with the 7-day delay, after its pending upgrades. Pending calls are shown in the Doefin app during their delay: <LINK>. Plan, scripts and checks: scripts/governance/; tests: test/audit/DOE-01-14-governance-delay.test.js.
+
+The operator key (matchOrders, fillOrder) stays a hot key by design. It settles only orders users signed, at their prices, and the fee it passes is capped on-chain by maxFeeRateBps. Market makers create markets whose resolver is always the Diamond's own oracle.
 ```
 
-## DOE-14 (Centralization) — Centralized control of contract upgrade — **DRAFT, waits on the governance decision**
+## DOE-14 (Centralization) — Centralized control of contract upgrade — **DRAFT, waits on the Safe addresses and the Base Sepolia setup**
 
-Status to select: **Partially Resolved** (or **Resolved** once live)
+Status to select: **Partially Resolved** while only Base Sepolia runs it; **Mitigated** once Base mainnet does
 
 ```text
-<DRAFT — fill in once the timelock and the multi-signer Safe are deployed>
+<DRAFT — fill in the addresses and transactions from deployments/baseSepolia/scrum492-access-manager-*.json>
 
-diamondCut is owner-only, and the owner becomes the TimelockController described in our DOE-01 reply (<TIMELOCK ADDRESS>, 7-day minimum delay, proposer and canceller the <M>-of-<N> Safe <SAFE ADDRESS>, no admin). Every upgrade is therefore visible on-chain, and in the Doefin app, for 7 days before it can execute, so users can exit first. The guardian path described in DOE-01 cannot upgrade. Announcement: <BLOG LINK>.
+diamondCut waits the 7-day delay described in our DOE-01 reply. The Diamond's owner is the AccessManager <MANAGER>, and only the 2-of-3 owner Safe <OWNER SAFE> can schedule an upgrade. The schedule is public from the moment it is made: OperationScheduled carries the whole cut calldata, the facet addresses and the init call included. The upgrade can run only 7 days later, so users can review it, and exit, first. The guardian Safe <GUARDIAN SAFE> can cancel a pending upgrade and cannot upgrade. transferOwnership, which would move the upgrade right elsewhere, and every change to the manager's own settings wait the same delay.
+
+Live on Base Sepolia (3-hour delay, for testing) since block <BLOCK>, handover <HANDOVER TX>. Base mainnet follows after its pending upgrades.
 ```
 
 ## DOE-24 (Discussion) — Fee-free direct splits and ERC-1155 transfers can bypass operator-supplied trading fees — **DRAFT, waits on the product decision**
