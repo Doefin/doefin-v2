@@ -3,12 +3,19 @@
  * written by scripts/governance/operation.js and scripts/lib/owner-call.js.
  *
  * Every change goes through updateLedger: it holds an exclusive lock file (`<ledger>.lock`, created
- * with O_EXCL) while it reads the ledger, applies the change and writes it back, with no await in
- * between. Two runs at once therefore never overwrite each other's entries. A lock older than a minute
- * is left by a run that died and is taken over. Writes replace the file by a rename, so a read without
- * the lock (a lookup before sending) sees the ledger either before or after a change, never half of it.
+ * with O_EXCL and holding the run's own token) while it reads the ledger, applies the change and
+ * writes it back, with no await in between. Two runs at once therefore never overwrite each other's
+ * entries. Writes replace the file by a rename, so a read without the lock (a lookup before sending)
+ * sees the ledger either before or after a change, never half of it.
+ *
+ * A lock older than a minute was left by a run that died. Only the run that holds the breaker
+ * (`<ledger>.lock.break`, also O_EXCL) may remove it, and only if it is still the lock that run saw
+ * (same token): two runs recovering at once cannot both end up holding the lock. A run releases only a
+ * lock that holds its own token. A breaker is held for microseconds; one left behind (a run that died
+ * inside the recovery) is reported for removal by hand, never taken over.
  */
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
@@ -28,28 +35,68 @@ function writeLedger(file, ledger) {
   fs.renameSync(tmp, file);
 }
 
-async function acquire(lock) {
+const readToken = (file) => {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return null; // gone
+  }
+};
+
+const ageOf = (file) => {
+  try {
+    return Date.now() - fs.statSync(file).mtimeMs;
+  } catch {
+    return null; // gone
+  }
+};
+
+/** Create `file` holding `token`, or false when it exists. */
+function createExclusive(file, token) {
+  try {
+    fs.writeFileSync(file, token, { flag: "wx" });
+    return true;
+  } catch (e) {
+    if (e.code === "EEXIST") return false;
+    throw e;
+  }
+}
+
+/**
+ * Take the lock and return this run's token. `hooks.beforeRecover` (tests only) runs when a stale
+ * lock is found, before the breaker is tried.
+ */
+async function acquire(lock, hooks = {}) {
+  const token = `${process.pid}-${crypto.randomBytes(8).toString("hex")}`;
+  const breaker = `${lock}.break`;
   const deadline = Date.now() + LOCK_WAIT_MS;
   for (;;) {
-    try {
-      fs.closeSync(fs.openSync(lock, "wx"));
-      return;
-    } catch (e) {
-      if (e.code !== "EEXIST") throw e;
+    if (createExclusive(lock, token)) return token;
+    const held = readToken(lock);
+    const age = ageOf(lock);
+    if (held !== null && age !== null && age > LOCK_STALE_MS) {
+      if (hooks.beforeRecover) await hooks.beforeRecover();
+      if (createExclusive(breaker, token)) {
+        try {
+          // Still the lock this run saw, and still stale: no other run has replaced it.
+          if (readToken(lock) === held && ageOf(lock) > LOCK_STALE_MS) fs.rmSync(lock, { force: true });
+        } finally {
+          fs.rmSync(breaker, { force: true });
+        }
+        continue;
+      }
     }
-    let age;
-    try {
-      age = Date.now() - fs.statSync(lock).mtimeMs;
-    } catch {
-      continue; // released between the open and the stat
+    if (Date.now() > deadline) {
+      const stuck = ageOf(breaker);
+      throw new Error(`${lock} is held by another run${stuck !== null && stuck > LOCK_STALE_MS ? `, and ${breaker} was left by a run that died while recovering it: remove both by hand` : ""}`);
     }
-    if (age > LOCK_STALE_MS) {
-      fs.rmSync(lock, { force: true });
-      continue;
-    }
-    if (Date.now() > deadline) throw new Error(`${lock} is held by another run`);
     await new Promise((resolve) => setTimeout(resolve, LOCK_RETRY_MS));
   }
+}
+
+/** Release the lock if it still holds `token`; a lock another run has taken since is left alone. */
+function release(lock, token) {
+  if (readToken(lock) === token) fs.rmSync(lock, { force: true });
 }
 
 /**
@@ -60,10 +107,11 @@ async function acquire(lock) {
 async function updateLedger(file, change) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const lock = `${file}.lock`;
+  let token;
   try {
-    await acquire(lock);
+    token = await acquire(lock);
   } catch (e) {
-    throw new Error(`The transaction was sent, but the ledger was not updated (${e.message}). Remove a stale lock and add the entry by hand.`);
+    throw new Error(`The transaction was sent, but the ledger was not updated (${e.message}). Add the entry by hand.`);
   }
   try {
     const ledger = readLedger(file);
@@ -71,8 +119,8 @@ async function updateLedger(file, change) {
     writeLedger(file, ledger);
     return ledger;
   } finally {
-    fs.rmSync(lock, { force: true });
+    release(lock, token);
   }
 }
 
-module.exports = { readLedger, writeLedger, updateLedger };
+module.exports = { readLedger, writeLedger, updateLedger, _test: { acquire, release } };
