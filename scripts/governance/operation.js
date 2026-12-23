@@ -33,6 +33,7 @@ const hre = require("hardhat");
 const fs = require("fs");
 const path = require("path");
 const plan = require("./lib/access-manager-plan.js");
+const { readLedger, writeLedger, updateLedger } = require("./lib/ledger.js");
 const { proposeAndExecute } = require("../lib/safe-multisend");
 const { networkConfig } = require("../upgrades/upgrade-scrum521-oracle-reorg-underflow.js");
 const { simulate, refuseMainnet } = require("./setup-access-manager.js");
@@ -50,14 +51,6 @@ function latestSetupRecord(dir) {
   return files.length ? JSON.parse(fs.readFileSync(path.join(dir, files[files.length - 1]), "utf8")) : null;
 }
 
-function readLedger(file) {
-  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { operations: [] };
-}
-
-function writeLedger(file, ledger) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(ledger, null, 2) + "\n");
-}
 
 const iso = (t) => (t ? new Date(Number(t) * 1000).toISOString() : null);
 
@@ -233,26 +226,30 @@ async function runOperation(opts = {}) {
     label: `SCRUM-492 governance: ${action} ${call.fn}`,
   });
 
-  // Read the ledger again: another run may have written it while this one waited for the Safe's
-  // signers. Only this run's change is applied to what is there now.
-  const latest = readLedger(ledgerFile);
+  console.log(`  ✅ ${action} sent: ${executed.executionTxHash} (block ${executed.blockNumber})`);
+  // Everything the entry needs is read first; the ledger is then changed under its lock, as it is now,
+  // so an entry another run wrote while this one waited for the Safe's signers is kept.
+  let added;
   if (action === "schedule") {
     const receipt = await ethers.provider.getTransactionReceipt(executed.executionTxHash);
     const ev = receipt.logs.filter((l) => l.address.toLowerCase() === managerAddress.toLowerCase()).map((l) => manager.interface.parseLog(l)).find((e) => e.name === "OperationScheduled");
     if (!ev || ev.args.operationId !== operationId) throw new Error(`No OperationScheduled for ${operationId} in ${executed.executionTxHash}`);
-    const at = Number(ev.args.schedule);
-    latest.operations.push(scheduledEntry({ operationId, event: ev, caller: safeAddress, call, args: opts.args || JSON.parse(env.ARGS || "[]"), executed, expiration: await manager.expiration() }));
-    console.log(`  ✅ scheduled ${operationId}: executable from ${iso(at)}`);
-  } else if (entry) {
-    const current = openEntry(latest, operationId, entry.nonce);
-    if (current) Object.assign(current, { state: action === "execute" ? "executed" : "cancelled", [`${action}Tx`]: executed.executionTxHash, [`${action}By`]: safeAddress });
+    added = scheduledEntry({ operationId, event: ev, caller: safeAddress, call, args: opts.args || JSON.parse(env.ARGS || "[]"), executed, expiration: await manager.expiration() });
   }
-  if (action !== "call") writeLedger(ledgerFile, latest);
-  console.log(`  ✅ ${action} sent: ${executed.executionTxHash} (block ${executed.blockNumber})`);
+  if (action !== "call") {
+    await updateLedger(ledgerFile, (latest) => {
+      if (added) latest.operations.push(added);
+      else if (entry) {
+        const current = openEntry(latest, operationId, entry.nonce);
+        if (current) Object.assign(current, { state: action === "execute" ? "executed" : "cancelled", [`${action}Tx`]: executed.executionTxHash, [`${action}By`]: safeAddress });
+      }
+    });
+  }
+  if (added) console.log(`  ✅ scheduled ${operationId}: executable from ${added.executableAtIso}`);
   return { operationId, executed, managerData };
 }
 
-module.exports = { runOperation, encodeCall, latestSetupRecord, diamondInterface, readLedger, writeLedger, scheduledEntry, openEntry, canCallThroughManager, iso };
+module.exports = { runOperation, encodeCall, latestSetupRecord, diamondInterface, readLedger, writeLedger, updateLedger, scheduledEntry, openEntry, canCallThroughManager, iso };
 
 if (require.main === module) {
   runOperation()

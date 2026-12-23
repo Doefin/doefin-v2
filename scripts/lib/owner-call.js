@@ -254,10 +254,10 @@ async function ownerCalls({ diamond, calls, label, ...opts }) {
       }
     })
     .filter((e) => e && e.name === "OperationScheduled");
+  console.log(`  ✅ sent through the manager: ${executed.executionTxHash} (block ${executed.blockNumber})`);
   const expiration = await manager.expiration();
-  // Read the ledger only now: another run may have written it while this one waited for the Safe's
-  // signers, and only this run's changes are applied to what is there.
-  const ledger = op.readLedger(ledgerFile);
+  const added = [];
+  const closed = [];
   for (const t of managerTxs) {
     const c = encoded[t.i];
     const r = results[t.i];
@@ -267,15 +267,23 @@ async function ownerCalls({ diamond, calls, label, ...opts }) {
       if (!ev) throw new Error(`No OperationScheduled for ${c.fn} (${r.operationId}) in ${executed.executionTxHash}`);
       r.status = "scheduled";
       r.executableAt = Number(ev.args.schedule);
-      ledger.operations.push(op.scheduledEntry({ operationId: r.operationId, event: ev, caller: safeAddress, call: { target: diamond, fn: c.fn, signature: c.signature, data: c.data }, args: c.args, executed, expiration }));
+      added.push(op.scheduledEntry({ operationId: r.operationId, event: ev, caller: safeAddress, call: { target: diamond, fn: c.fn, signature: c.signature, data: c.data }, args: c.args, executed, expiration }));
     } else {
       r.status = "done";
-      const entry = t.action === "execute" && op.openEntry(ledger, r.operationId, t.nonce);
-      if (entry) Object.assign(entry, { state: "executed", executeTx: executed.executionTxHash, executeBy: safeAddress });
+      if (t.action === "execute") closed.push({ operationId: r.operationId, nonce: t.nonce });
     }
   }
-  if (managerTxs.some((t) => t.action !== "call")) op.writeLedger(ledgerFile, ledger);
-  console.log(`  ✅ sent through the manager: ${executed.executionTxHash} (block ${executed.blockNumber})`);
+  // The ledger is changed under its lock, as it is now: an entry another run wrote while this one
+  // waited for the Safe's signers is kept.
+  if (added.length || closed.length) {
+    await op.updateLedger(ledgerFile, (ledger) => {
+      ledger.operations.push(...added);
+      for (const { operationId, nonce } of closed) {
+        const entry = op.openEntry(ledger, operationId, nonce);
+        if (entry) Object.assign(entry, { state: "executed", executeTx: executed.executionTxHash, executeBy: safeAddress });
+      }
+    });
+  }
   return results;
 }
 

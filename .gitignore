@@ -19,3 +19,5 @@ crytic-export/
 # SCRUM-492: the governance build (hardhat.governance.config.js)
 governance/artifacts
 governance/cache
+deployments/**/governance-operations.json.lock
+deployments/**/governance-operations.json.*.tmp
