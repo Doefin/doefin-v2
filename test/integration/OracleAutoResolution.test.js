@@ -4,6 +4,7 @@
  */
 
 const { deployDiamond } = require("../../scripts/deploy.js");
+const { addLegacyMiningDurationCreator } = require("../utils/legacyMarkets.js");
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
@@ -25,6 +26,7 @@ const {
 
 describe("Oracle Auto-Resolution - End-to-End", function () {
   let diamondAddress;
+  let legacyWriter;
   let conditionManager;
   let oracleAdapter;
   let blockHeaderOracle;
@@ -66,6 +68,8 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
       diamondAddress
     );
     await accessControl.connect(owner).addMarketMaker(marketMaker.address);
+    // DOE-23: MiningDuration markets come from the legacy creator (test/utils/legacyMarkets.js).
+    legacyWriter = await addLegacyMiningDurationCreator(diamondAddress, owner);
 
     initBlocks = getInitializationBlocks();
     testBlocks = getTestingBlocks();
@@ -167,20 +171,18 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
 
       const metadata = encodeMiningDuration(startBlockHeight, blockCount, durationBuckets);
 
-      const [conditionId] = await conditionManager
+      const [conditionId] = await legacyWriter
         .connect(marketMaker)
-        .callStatic.createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .callStatic.createLegacyMiningDuration(
           metadata,
           3,
           "test://auto-resolve-duration",
           ethers.constants.HashZero
         );
 
-      const createTx = await conditionManager
+      const createTx = await legacyWriter
         .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .createLegacyMiningDuration(
           metadata,
           3,
           "test://auto-resolve-duration",

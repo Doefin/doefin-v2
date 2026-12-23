@@ -195,6 +195,9 @@ library LibConditionMetadata {
     }
     
     /// @notice Validate MiningDuration parameters
+    /// @dev No production caller since DOE-23 disabled MiningDuration creation. Kept, like the
+    ///      BlockCount helpers, for the test-only LegacyStateWriterFacet, which recreates the
+    ///      markets created before.
     function validateMiningDuration(
         uint256 startBlockHeight,
         uint256 blockCount,

@@ -48,7 +48,7 @@ const {
   deployOracleAuditDiamond,
   initSyntheticOracle,
   createBlockCount,
-  createDuration,
+  createThreshold,
   submitEach,
   evmNow,
   advanceEvmTimeTo,
@@ -129,11 +129,11 @@ describe("PENTEST · ORC-004 (HIGH) — BlockCount: lookup revert freezes the or
     });
   });
 
-  it("CONTROL — the disable is scoped to BlockCount: on the same oracle a MiningDuration market is created and registered", async function () {
+  it("CONTROL — the disable is scoped to the disabled types: on the same oracle a difficulty market is created and registered (MiningDuration is disabled too since DOE-23)", async function () {
     const ctx = await load();
-    const start = ctx.tip.blockNumber + 10; // headroom for a creation-time lag margin, as in ORC-003
-    await createDuration(ctx, start, 6, [3600]);
-    expect((await ctx.oracleAdapter.getDurationQuestionsAtBlock(start + 6 + sc.SETTLEMENT_DELAY)).length).to.equal(1);
+    const target = (Math.floor(ctx.tip.blockNumber / 2016) + 2) * 2016; // a period not yet decided
+    await createThreshold(ctx, 1, target);
+    expect((await ctx.oracleAdapter.getThresholdQuestionsAtBlock(target + sc.SETTLEMENT_DELAY)).length).to.equal(1);
     expect(await ctx.oracleAdapter.getTotalQuestionsCreated()).to.equal(1);
   });
 

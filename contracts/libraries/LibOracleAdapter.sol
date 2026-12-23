@@ -203,6 +203,8 @@ library LibOracleAdapter {
     }
 
     /// @notice Create a MiningDuration question
+    /// @dev No production caller since DOE-23 disabled MiningDuration creation; the questions
+    ///      created before still resolve through _resolveMiningDurationQuestion.
     /// @param questionId Unique question identifier
     /// @param conditionId Associated CTF condition ID
     /// @param startBlockHeight Starting block height

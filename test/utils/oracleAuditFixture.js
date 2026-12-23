@@ -18,6 +18,7 @@ const {
   encodeBlockCount,
   encodeMiningDuration,
 } = require("./oracleAdapterUtils.js");
+const { addLegacyMiningDurationCreator, createLegacyMiningDuration } = require("./legacyMarkets.js");
 
 const BASE_PER_TX_GAS_CAP = 16_777_216; // 2^24 — EIP-7825 per-transaction gas cap on Base
 
@@ -87,6 +88,8 @@ async function deployOracleAuditDiamond() {
   const accessControl = await ethers.getContractAt("AccessControlFacet", diamondAddress);
 
   await (await accessControl.connect(owner).addMarketMaker(marketMaker.address)).wait();
+  // DOE-23: MiningDuration markets are created through the test-only legacy creator (see createDuration).
+  const legacyWriter = await addLegacyMiningDurationCreator(diamondAddress, owner);
 
   return {
     diamondAddress,
@@ -95,6 +98,7 @@ async function deployOracleAuditDiamond() {
     oracleAdapter,
     ctf,
     accessControl,
+    legacyWriter,
     signers: { owner, marketMaker, attacker, outsider },
   };
 }
@@ -116,8 +120,13 @@ const createRange = (ctx, targetHeight, buckets, opts) =>
 const createBlockCount = (ctx, startTs, endTs, buckets, opts) =>
   createQuestion(ctx, QuestionType.BlockCount, encodeBlockCount(startTs, endTs, buckets), buckets.length + 1, opts);
 
-const createDuration = (ctx, startHeight, blockCount, buckets, opts) =>
-  createQuestion(ctx, QuestionType.MiningDuration, encodeMiningDuration(startHeight, blockCount, buckets), buckets.length + 1, opts);
+/**
+ * A MiningDuration market as the market maker. Since DOE-23 createConditionWithMetadata refuses the
+ * type, so this goes through the legacy creator: the same checks and records as before, for the
+ * markets created then, which still resolve, trade and void.
+ */
+const createDuration = (ctx, startHeight, blockCount, buckets, { salt = ethers.constants.HashZero, uri = "ipfs://orc-poc" } = {}) =>
+  createLegacyMiningDuration(ctx.legacyWriter, ctx.signers.marketMaker, encodeMiningDuration(startHeight, blockCount, buckets), buckets.length + 1, uri, salt);
 
 /** Payout numerators as numbers; all zeros ⇔ the condition is unresolved. */
 async function payouts(ctx, conditionId) {

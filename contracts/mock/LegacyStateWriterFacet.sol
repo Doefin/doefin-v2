@@ -3,6 +3,14 @@ pragma solidity ^0.8.20;
 
 import {LibPositionRegistry} from "../libraries/LibPositionRegistry.sol";
 import {LibAdminConfigStorage} from "../libraries/LibAdminConfigStorage.sol";
+import {LibDoefinStorage} from "../libraries/LibDoefinStorage.sol";
+import {LibAccessControl} from "../libraries/LibAccessControl.sol";
+import {LibCTFCondition} from "../libraries/LibCTFCondition.sol";
+import {LibConditionMetadata} from "../libraries/LibConditionMetadata.sol";
+import {LibOracleAdapter} from "../libraries/LibOracleAdapter.sol";
+import {LibDoefinBlockHeaderOracle} from "../libraries/LibDoefinBlockHeaderOracle.sol";
+import {Errors} from "../libraries/Errors.sol";
+import {Events} from "../libraries/Events.sol";
 
 /**
  * @title LegacyStateWriterFacet
@@ -14,6 +22,9 @@ import {LibAdminConfigStorage} from "../libraries/LibAdminConfigStorage.sol";
  *           full-partition guard.
  *         - clearResolutionFeeSnapshot (CTF-007): a resolved condition without a resolution-fee
  *           snapshot, as every condition resolved before the cut is.
+ *         - createLegacyMiningDuration (DOE-23): a MiningDuration market, created exactly as
+ *           ConditionManagerFacet.createConditionWithMetadata did before the type was disabled.
+ *           Markets created then still resolve, trade and void, so tests of those paths need one.
  * @dev Never cut into a production Diamond.
  */
 contract LegacyStateWriterFacet {
@@ -31,5 +42,40 @@ contract LegacyStateWriterFacet {
     /// @notice Drop `conditionId`'s resolution-fee snapshot, leaving it as a pre-cut resolution.
     function clearResolutionFeeSnapshot(bytes32 conditionId) external {
         delete LibAdminConfigStorage.adminConfigStorage().resolutionFeeAtResolution[conditionId];
+    }
+
+    /// @notice Create a MiningDuration market as createConditionWithMetadata did before DOE-23:
+    ///         market makers only, the oracle-freshness check, the same validation and records.
+    function createLegacyMiningDuration(
+        bytes calldata metadata,
+        uint8 outcomeSlotCount,
+        string calldata metadataURI,
+        bytes32 salt
+    ) external returns (bytes32 conditionId, bytes32 questionId) {
+        LibAccessControl.enforceIsMarketMaker();
+        if (outcomeSlotCount <= 1) revert Errors.InvalidOutcomeSlotCount();
+
+        uint256 maxStaleness = LibAdminConfigStorage.adminConfigStorage().maxOracleStaleness;
+        if (maxStaleness != 0 && block.timestamp > LibDoefinBlockHeaderOracle.getLatestBlockHeader().timestamp + maxStaleness) {
+            revert Errors.OracleAdapter_OracleStale();
+        }
+        uint256 currentBlockHeight = LibDoefinBlockHeaderOracle.getCurrentBlockHeight();
+
+        questionId = LibConditionMetadata.generateQuestionId(LibDoefinStorage.QuestionType.MiningDuration, metadata, salt);
+        conditionId = LibCTFCondition.prepareCondition(address(this), questionId, outcomeSlotCount);
+        LibDoefinStorage.appStorage().conditionalTokens.conditions[conditionId] = LibDoefinStorage.Condition({
+            oracle: address(this),
+            questionId: questionId,
+            outcomeSlotCount: outcomeSlotCount,
+            metadataURI: metadataURI,
+            active: true,
+            creator: msg.sender
+        });
+
+        (uint256 startBlockHeight, uint256 blockCount, uint256[] memory durationBuckets) = LibConditionMetadata.decodeMiningDuration(metadata);
+        LibConditionMetadata.validateMiningDuration(startBlockHeight, blockCount, durationBuckets, outcomeSlotCount, currentBlockHeight);
+        LibOracleAdapter.createMiningDurationQuestion(questionId, conditionId, startBlockHeight, blockCount, durationBuckets);
+
+        emit Events.ConditionCreated(conditionId, address(this), questionId, outcomeSlotCount, metadataURI, msg.sender);
     }
 }

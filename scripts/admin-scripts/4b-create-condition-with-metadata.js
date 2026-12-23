@@ -213,8 +213,8 @@ function displayUsage() {
     console.log("\nSupported Question Types:");
     console.log("  • DifficultyThreshold - Binary: Will difficulty exceed threshold at target block?");
     console.log("  • DifficultyRange - Multiple: Which difficulty range will the target block be in?");
-    console.log("  • BlockCount - Multiple: How many blocks will be mined in time period?");
-    console.log("  • MiningDuration - Multiple: How long will it take to mine N blocks?");
+    console.log("  • BlockCount - disabled on chain (ORC-004): creation reverts OracleAdapter_QuestionTypeDisabled");
+    console.log("  • MiningDuration - disabled on chain (DOE-23): creation reverts OracleAdapter_QuestionTypeDisabled");
     console.log("\nTo change question type, modify QUESTION_CONFIG.type in the script");
     console.log("Example: type: QuestionType.DifficultyRange");
 }

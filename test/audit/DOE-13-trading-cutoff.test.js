@@ -21,6 +21,7 @@ const { expect } = require("chai");
 const { ethers, network } = require("hardhat");
 const sc = require("../utils/syntheticChain.js");
 const { setupAuditFixture, UNIT } = require("../utils/auditFixture.js");
+const { addLegacyMiningDurationCreator } = require("../utils/legacyMarkets.js");
 const { getCollectionId, getPositionId } = require("../utils/ctfUtils.js");
 const {
   isolateChainState,
@@ -51,6 +52,8 @@ async function deploy() {
     oracleAdapter: await at("OracleAdapterFacet"),
     conditionManager: base.contracts.conditionMgr,
     ctf: base.contracts.conditionalTokens,
+    // DOE-23: mining-duration markets come from the legacy creator (createDuration).
+    legacyWriter: await addLegacyMiningDurationCreator(base.diamondAddress, base.signers.owner),
     signers: { ...base.signers, marketMaker: base.signers.owner },
   };
 }

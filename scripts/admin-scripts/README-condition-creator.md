@@ -35,8 +35,8 @@ npx hardhat run scripts/admin-scripts/4b-create-condition-with-metadata.js --net
 **To change question type:** Modify `QUESTION_CONFIG.type` in script:
 - `QuestionType.DifficultyThreshold` - Binary threshold
 - `QuestionType.DifficultyRange` - Multiple difficulty buckets
-- `QuestionType.BlockCount` - Block count in time period
-- `QuestionType.MiningDuration` - Mining duration predictions
+- `QuestionType.BlockCount` - Block count in time period. Disabled on chain (ORC-004): creation reverts `OracleAdapter_QuestionTypeDisabled`
+- `QuestionType.MiningDuration` - Mining duration predictions. Disabled on chain (DOE-23): the end block's miner picks the timestamp the market measures, so creation reverts `OracleAdapter_QuestionTypeDisabled`
 
 ## Output
 Script will output:
