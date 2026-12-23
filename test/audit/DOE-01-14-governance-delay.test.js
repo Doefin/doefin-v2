@@ -65,6 +65,8 @@ describe("CertiK DOE-01 / DOE-14 (CENTRALIZATION) — owner calls go through a d
     await (await ownership.transferOwnership(ownerSafe.address)).wait();
     await (await accessControl.connect(ownerSafe).addMarketMaker(marketMaker.address)).wait();
 
+    // A fresh checkout (CI) has no governance build: `npx hardhat test` compiles only the main one.
+    plan.compileGovernance();
     table = await plan.resolveTable();
     manager = await plan.managerFactory(deployer).deploy(deployer.address);
     const deployReceipt = await manager.deployTransaction.wait();
