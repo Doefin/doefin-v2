@@ -10,8 +10,9 @@ Before pasting:
 
 - Fill in `<MERGE>` once PR #44 is merged. The commit links work once the
   branch is pushed, and stay valid after a merge commit (not a squash).
-- DOE-01 and DOE-14 wait on the governance setup on Base Sepolia, and DOE-24 on the product decision
-  (marked **DRAFT**). Do not paste them yet.
+- DOE-24 waits on the product decision (marked **DRAFT**). Do not paste it yet.
+- DOE-01 and DOE-14: select **Partially Resolved** while only Base Sepolia runs the governance
+  setup; once Base mainnet does, update the reply with its addresses and select **Mitigated**.
 
 ## General note — Remediation summary (round 2)
 
@@ -24,7 +25,7 @@ Code: https://github.com/Doefin/doefin-v2, branch dev. The fifteen findings carr
 
 Tests: every code fix has a regression test in test/audit/DOE-<id>-*.test.js. Where a test says [pre-fix: ...], we ran it against the code before the fix and it failed as described. The full Hardhat suite passes (1,126 tests).
 
-Deployment: the round-1 fixes are live on Base Sepolia since block 72905034, and the round-2 fixes since block 75627821 (upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd), both on Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f. The new facets and the cut's initializer are verified on Basescan. Base mainnet has not been upgraded yet.
+Deployment: the round-1 fixes are live on Base Sepolia since block 72905034, and the round-2 fixes since block 75627821 (upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd), both on Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f. The new facets and the cut's initializer are verified on Basescan. Since block 75653588 that Diamond's owner is an OpenZeppelin AccessManager behind a 2-of-3 Safe, with a separate guardian Safe (DOE-01, DOE-14). Base mainnet has not been upgraded yet.
 ```
 
 ## DOE-23 (Medium) — Miners control the end header timestamp and select the winning mining duration bucket
@@ -156,37 +157,33 @@ Tests: test/audit/DOE-18-cancel-resolved-condition.test.js
 Live on Base Sepolia since block 75627821: Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f, upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd.
 ```
 
-## DOE-01 (Centralization) — Centralization risks — **DRAFT, waits on the Safe addresses and the Base Sepolia setup**
+## DOE-01 (Centralization) — Centralization risks
 
 Status to select: **Partially Resolved** while only Base Sepolia runs it; **Mitigated** once Base mainnet does
 
 ```text
-<DRAFT — fill in the addresses and transactions from deployments/baseSepolia/scrum492-access-manager-*.json>
-
 The owner key can no longer act alone, or at once.
 
-1. Delay. The Diamond's owner is an unmodified OpenZeppelin AccessManager (5.3.0), <MANAGER>. The Diamond's code does not change: every owner-only function still checks msg.sender == owner(), and only the manager passes that check now. The manager forwards a call only when the caller holds the function's role and, for a delayed role, scheduled the call at least the delay before. The delay is 7 days on Base mainnet (3 hours on Base Sepolia, for testing). Scheduling emits OperationScheduled with the target, the full calldata and the time the call may run; it may run during one week after that, and is void otherwise.
+1. Delay. The Diamond's owner is an unmodified OpenZeppelin AccessManager (5.3.0), 0xC45ab87c4D3A2630Aa11f956C38F6ca29aE5E257. The Diamond's code does not change: every owner-only function still checks msg.sender == owner(), and only the manager passes that check now. The manager forwards a call only when the caller holds the function's role and, for a delayed role, scheduled the call at least the delay before. The delay is 7 days on Base mainnet (3 hours on Base Sepolia, for testing). Scheduling emits OperationScheduled with the target, the full calldata and the time the call may run; it may run during one week after that, and is void otherwise.
    Delayed, owner Safe only: diamondCut, transferOwnership, setOperator, addMarketMaker, addCollateralToken, setFeeReceiver, setResolutionFeeBps, setMaxFeeRate, setMaxOracleStaleness, setTokenSymbol, createCondition, prepareCondition, voidCondition, initializeBlockHeaderOracle, recordPeriodStart, and collectPositionFees on its nested path. The manager's own settings (roles, members, delays, which function needs which role) take the same delay.
    Immediate, owner Safe: pauseTrading, unpauseTrading, cancelCondition, removeMarketMaker, removeCollateralToken and withdrawFees. Each only stops something, or pays accrued fees to the fee receiver, which itself changes only after the delay. removeCollateralToken stops trading in that token; split, merge and redeem do not read the allow-list, so no position is locked.
    A function the plan does not name needs the manager's admin role, which also waits the delay. A test reads the compiled AST of the fifteen facets and fails if the plan misses any owner-only function, so a later facet cannot add one that escapes it.
-2. Guardian. A separate Safe, <GUARDIAN SAFE> (<K>-of-<N>, no signer in common with the owner Safe), can pause trading and cancel any pending delayed call, including a change to the manager's own settings. It can do nothing else. It cannot cancel its own removal, so it cannot entrench itself; removing it takes the full delay, in public.
-3. Multisig. The owner Safe <OWNER SAFE> moves from 1-of-1 to 2-of-3. Signers: <ADDRESSES>. The account that deployed the manager holds no role: it renounced its admin role in the configuration transaction.
+2. Guardian. A separate Safe, 0x6440ed7c60dCC7cc4C17B067BfAea5573d46504e (1-of-2, no signer in common with the owner Safe), can pause trading and cancel any pending delayed call, including a change to the manager's own settings. It can do nothing else. It cannot cancel its own removal, so it cannot entrench itself; removing it takes the full delay, in public.
+3. Multisig. The owner Safe 0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37 is now 2-of-3 (it was 1-of-1). Signers: 0x4EB98f6284C41142f8bEc04Bdb08A75f37592894, 0xa9747c7F018D2887EA2c58843C9519133CAcf37E, 0xA0f6f131ABa3BaF2cBe82CB1f1E3f02FF4c50A32 (tx 0x943aa83545d87c1975eeac1d2bd9a502a08e7f227608a7800cc0f2707442dde1). The account that deployed the manager holds no role: it renounced its admin role in the configuration transaction.
 
-Live on Base Sepolia: manager <MANAGER>, configured in <CONFIG TX>, ownership handed over in <HANDOVER TX> (block <BLOCK>). Base mainnet moves to the same setup, with the 7-day delay, after its pending upgrades. Pending calls are shown in the Doefin app during their delay: <LINK>. Plan, scripts and checks: scripts/governance/; tests: test/audit/DOE-01-14-governance-delay.test.js.
+Live on Base Sepolia: manager 0xC45ab87c4D3A2630Aa11f956C38F6ca29aE5E257 (verified on Basescan), configured in 0xa2677989d6b5ab00fb7c0e71f5ed962cefe24f9ced9c663cb063d9600266e83b, ownership handed over in 0xbab2d189efa62dcffd85f4c5a7fb94192ebbb482ba5360f0b702b3510a479973 (block 75653588). Base mainnet moves to the same setup, with the 7-day delay, after its pending upgrades. Pending calls will be shown in the Doefin app during their delay. Plan, scripts and checks: scripts/governance/; tests: test/audit/DOE-01-14-governance-delay.test.js.
 
 The operator key (matchOrders, fillOrder) stays a hot key by design. It settles only orders users signed, at their prices, and the fee it passes is capped on-chain by maxFeeRateBps. Market makers create markets whose resolver is always the Diamond's own oracle.
 ```
 
-## DOE-14 (Centralization) — Centralized control of contract upgrade — **DRAFT, waits on the Safe addresses and the Base Sepolia setup**
+## DOE-14 (Centralization) — Centralized control of contract upgrade
 
 Status to select: **Partially Resolved** while only Base Sepolia runs it; **Mitigated** once Base mainnet does
 
 ```text
-<DRAFT — fill in the addresses and transactions from deployments/baseSepolia/scrum492-access-manager-*.json>
+diamondCut waits the 7-day delay described in our DOE-01 reply. The Diamond's owner is the AccessManager 0xC45ab87c4D3A2630Aa11f956C38F6ca29aE5E257, and only the 2-of-3 owner Safe 0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37 can schedule an upgrade. The schedule is public from the moment it is made: OperationScheduled carries the whole cut calldata, the facet addresses and the init call included. The upgrade can run only 7 days later, so users can review it, and exit, first. The guardian Safe 0x6440ed7c60dCC7cc4C17B067BfAea5573d46504e can cancel a pending upgrade and cannot upgrade. transferOwnership, which would move the upgrade right elsewhere, and every change to the manager's own settings wait the same delay.
 
-diamondCut waits the 7-day delay described in our DOE-01 reply. The Diamond's owner is the AccessManager <MANAGER>, and only the 2-of-3 owner Safe <OWNER SAFE> can schedule an upgrade. The schedule is public from the moment it is made: OperationScheduled carries the whole cut calldata, the facet addresses and the init call included. The upgrade can run only 7 days later, so users can review it, and exit, first. The guardian Safe <GUARDIAN SAFE> can cancel a pending upgrade and cannot upgrade. transferOwnership, which would move the upgrade right elsewhere, and every change to the manager's own settings wait the same delay.
-
-Live on Base Sepolia (3-hour delay, for testing) since block <BLOCK>, handover <HANDOVER TX>. Base mainnet follows after its pending upgrades.
+Live on Base Sepolia (3-hour delay, for testing) since block 75653588, handover 0xbab2d189efa62dcffd85f4c5a7fb94192ebbb482ba5360f0b702b3510a479973. Base mainnet follows after its pending upgrades.
 ```
 
 ## DOE-24 (Discussion) — Fee-free direct splits and ERC-1155 transfers can bypass operator-supplied trading fees — **DRAFT, waits on the product decision**
