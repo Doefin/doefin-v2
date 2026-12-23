@@ -93,8 +93,9 @@ library LibConditionMetadata {
      * @dev The staleness limit (ConditionManagerFacet) bounds how old the oracle's newest header
      *      may be, not how many blocks Bitcoin has mined since. Blocks come at random, one per
      *      10 minutes on average, so in the hour the limit allows (1 hour is the setting this was
-     *      sized for) Bitcoin mines about 6. The chance it mines 36 or more is about 1e-14, and
-     *      about 1e-4 if that header's timestamp is also 2 hours ahead, the most Bitcoin allows.
+     *      sized for) Bitcoin mines about 6. The chance it mines 37 or more, enough to reach the
+     *      deciding block, is about 1e-17 (Poisson, mean 6), and about 6e-5 if that header's
+     *      timestamp is also 2 hours ahead, the most Bitcoin allows (mean 18).
      *      36 blocks is about 6 hours: markets can be created until about 6 hours before the block
      *      that decides them.
      */
