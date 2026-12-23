@@ -217,6 +217,7 @@ contract ConditionManagerFacet is IConditionManager {
      * @custom:reverts ConditionDoesNotExist if condition was never created
      * @custom:reverts NotAuthorizedToCancel if caller lacks permission
      * @custom:reverts InvalidOracleAddress if condition has invalid Oracle
+     * @custom:reverts ConditionAlreadyResolved if the condition has a payout (DOE-18)
      * @custom:reverts ConditionAlreadyInactive if condition already cancelled
      * @custom:security Only creator or owner can cancel to prevent griefing
      * @custom:note Cancellation is irreversible - condition cannot be reactivated
@@ -233,6 +234,10 @@ contract ConditionManagerFacet is IConditionManager {
         }
 
         if (cond.oracle == address(0)) revert Errors.InvalidOracleAddress();
+
+        // DOE-18: a resolved condition is final; cancelling it would mark it both resolved and
+        // cancelled and emit a misleading ConditionCancelled.
+        if (ds.conditionalTokens.payoutDenominator[conditionId] != 0) revert Errors.ConditionAlreadyResolved();
 
         if (!cond.active) revert Errors.ConditionAlreadyInactive();
 
