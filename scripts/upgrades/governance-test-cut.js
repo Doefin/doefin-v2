@@ -133,6 +133,41 @@ async function readViews(diamond, markets) {
   return out;
 }
 
+/**
+ * DRY_RUN before the copy exists: ownerCalls would check the cut "if executed now" against an address
+ * with no code yet. Instead the cut is simulated from the manager with the copy's bytecode put at its
+ * future address (an eth_call state override), and the schedule from the owner Safe. Sends nothing.
+ */
+async function dryRunUndeployed({ diamond, owner, safeAddress, cut, newFacet, selectors }) {
+  const managerIface = new ethers.utils.Interface([
+    "function schedule(address target, bytes data, uint48 when) returns (bytes32 operationId, uint32 nonce)",
+    "function hashOperation(address caller, address target, bytes data) view returns (bytes32)",
+    "function canCall(address caller, address target, bytes4 selector) view returns (bool immediate, uint32 delay)",
+  ]);
+  const cutData = new ethers.utils.Interface(["function diamondCut((address,uint8,bytes4[])[],address,bytes)"]).encodeFunctionData("diamondCut", [cut, ethers.constants.AddressZero, "0x"]);
+  const call = async (label, tx, override) => {
+    try {
+      return await ethers.provider.send("eth_call", override ? [tx, "latest", override] : [tx, "latest"]);
+    } catch (e) {
+      throw new Error(`Nothing was sent; ${label} would revert: ${String(e.error?.data?.data || e.error?.data || e.data || e.message).slice(0, 200)}`);
+    }
+  };
+  const runtime = (await hre.artifacts.readArtifact(FACET)).deployedBytecode;
+  await call(`the cut from the manager ${owner}, with the copy's code at ${newFacet}`, { from: owner, to: diamond, data: cutData }, { [newFacet]: { code: runtime } });
+  const [immediate, delay] = managerIface.decodeFunctionResult("canCall", await call("canCall", { to: owner, data: managerIface.encodeFunctionData("canCall", [safeAddress, diamond, cutData.slice(0, 10)]) }));
+  if (immediate || Number(delay) === 0) throw new Error(`diamondCut is ${immediate ? "immediate" : "not allowed"} for ${safeAddress} on the manager ${owner}: expected a delay`);
+  const scheduleData = managerIface.encodeFunctionData("schedule", [diamond, cutData, 0]);
+  await call(`the schedule from the owner Safe ${safeAddress}`, { from: safeAddress, to: owner, data: scheduleData });
+  const [operationId] = managerIface.decodeFunctionResult("hashOperation", await call("hashOperation", { to: owner, data: managerIface.encodeFunctionData("hashOperation", [safeAddress, diamond, cutData]) }));
+  console.log(`  ✔ simulated: the cut from the manager (the copy's code put at ${newFacet}), and the schedule from the owner Safe`);
+  console.log(`  Run 1 will send one owner Safe transaction, delay ${Number(delay) / 3600} h:`);
+  console.log(`    to:   ${owner} (the AccessManager)`);
+  console.log(`    data: ${scheduleData}`);
+  console.log(`    operation id ${operationId}`);
+  console.log("  DRY_RUN — nothing sent, nothing deployed.");
+  return { stage: "dry-run", newFacet, operationId, selectors, scheduleData, delay: Number(delay), problems: [] };
+}
+
 async function runTestCut(opts = {}) {
   const cfg = networkConfig();
   const chainId = Number((await ethers.provider.getNetwork()).chainId);
@@ -209,6 +244,7 @@ async function runTestCut(opts = {}) {
   const routingBefore = await readRouting(loupe);
   const viewsBefore = await readViews(diamond, markets);
   console.log(`  Views read for ${markets.length} sampled market(s): ${Object.keys(viewsBefore).length} calls`);
+  if (dryRun && !reuse) return dryRunUndeployed({ diamond, owner, safeAddress, cut, newFacet, selectors: abiSelectors });
   const [result] = await ownerCalls({ diamond, calls: [{ fn: "diamondCut", args: [cut, ethers.constants.AddressZero, "0x"] }], label: `SCRUM-492 governance test cut: ${FACET} → ${newFacet}`, dryRun, safeAddress, safeClient: opts.safeClient, ledgerFile: opts.ledgerFile });
   const record = {
     ticket: "SCRUM-492",

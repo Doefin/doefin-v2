@@ -519,6 +519,12 @@ async function main() {
   const cutOpts = { diamond: d, dryRun: false, skipVerify: true, safeAddress: ownerSafeAddress, safeClient: cutClient, ledgerFile, recordDir: tmp, markets, noExit: true };
   const routingBefore = await readRouting(loupe);
   const viewsLive = JSON.stringify(await marketData.getMarketsByCondition(L.conditionId));
+  const blockBeforeDry = await ethers.provider.getBlockNumber();
+  const dry = await outcome(async () => {
+    const res = await runTestCut({ ...cutOpts, dryRun: true });
+    if (res.stage !== "dry-run" || !res.operationId) throw new Error(`stage ${res.stage}`);
+  });
+  check(dry === "OK" && (await ethers.provider.getBlockNumber()) === blockBeforeDry && cutLog.length === 0, `DRY_RUN simulates the cut with the copy's code at its future address and the schedule, and sends nothing (${dry})`);
   const run1 = await runTestCut(cutOpts);
   const newFacet = run1.newFacet;
   check(run1.stage === "scheduled" && Boolean(run1.operationId) && run1.executableAt > 0, `run 1 deploys the copy ${newFacet} and the owner Safe schedules the cut: executable from ${new Date(run1.executableAt * 1000).toISOString()}`);
