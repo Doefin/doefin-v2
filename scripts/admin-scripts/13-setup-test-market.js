@@ -9,7 +9,7 @@ const { splitConditionAndGetPositionIds } = require("../../test/utils/conditionU
 const { parseTransferBatch } = require("../../test/utils/ctfUtils.js");
 
 async function main() {
-    console.log("🚀 Setting up test market for cross-currency orders...");
+    console.log("🚀 Setting up test market...");
 
     const [deployer] = await ethers.getSigners();
     console.log("📝 Operating with account:", deployer.address);
@@ -68,8 +68,10 @@ async function main() {
     const questionText = `Will BTC reach $100k by EOY 2026? (Run ${questionRun})`;
     
     // CTF-006 (SCRUM-214): legacy createCondition (resolver of the caller's choice) is owner-only.
-    // Use the old createCondition for simplicity
-    const oracle = DIAMOND_ADDRESS;
+    // The resolver is the account that may call reportPayouts (9-manage-condition-lifecycle.js), the
+    // deployer unless RESOLVER says otherwise. The Diamond is no resolver here: it resolves only the
+    // questions its oracle adapter registered, and this condition has none.
+    const oracle = process.env.RESOLVER || deployer.address;
     const questionId = ethers.utils.keccak256(ethers.utils.toUtf8Bytes(questionText));
     const outcomeSlotCount = 2;
     const metadataURI = "ipfs://btc-100k-prediction-2026";
@@ -153,7 +155,7 @@ async function main() {
             mockToken.address,
             ethers.constants.HashZero, // Parent collectionId
             conditionId,
-            [0, 1], // partition (array of outcome indexes)
+            [1, 2], // partition: index sets for outcome 0 (NO) and outcome 1 (YES); 0 reverts InvalidIndexSet
             splitAmount,
             { gasLimit: 500000 } // Manual gas limit
         );
@@ -202,13 +204,15 @@ async function main() {
 
     console.log("\n🔧 Update your .env file with these values:");
     console.log(`CONDITION_ID="${conditionId}"`);
+    console.log(`QUESTION_ID="${questionId}"`);
     console.log(`POSITION_ID_1="${positionIdYES}"`);
     console.log(`POSITION_ID_0="${positionIdNO}"`);
 
     console.log("\n💡 Next steps:");
     console.log("1. Update your .env file with the above values");
-    console.log("2. Run: npx hardhat run scripts/admin-scripts/14-create-cross-currency-orders.js --network baseSepolia");
-    console.log("3. Test with different collateral tokens (mBTC) and quote currencies");
+    console.log("2. Approve the Diamond for the position tokens: scripts/admin-scripts/7-approve-conditional-tokens.js");
+    console.log("3. Orders are signed off-chain and sent to the orderbook; the operator settles them with matchOrders");
+    console.log(`4. Resolve the market from ${oracle}: OPERATION=reportPayouts PAYOUTS=0,1 scripts/admin-scripts/9-manage-condition-lifecycle.js`);
 }
 
 main()

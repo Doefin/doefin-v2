@@ -76,45 +76,25 @@ async function main() {
             MOCK_TOKEN_ADDRESS,
             ethers.constants.HashZero, // Parent collectionId
             CONDITION_ID,
-            [0, 1], // partition for binary outcome (NO=0, YES=1)
+            [1, 2], // partition: index sets for outcome 0 (NO) and outcome 1 (YES); 0 reverts InvalidIndexSet
             splitAmount,
             { gasLimit: 800000 } // Increased gas limit
         );
         const splitReceipt = await splitTx.wait();
         console.log("✅ Position split successful");
         
-        // Calculate position IDs manually using the CTF formula
-        const collectionId0 = ethers.utils.keccak256(
-            ethers.utils.solidityPack(
-                ["bytes32", "uint256"],
-                [CONDITION_ID, 1] // indexSet for NO (outcome 0) = 1
-            )
+        // Position ids come from the Diamond: a collection id is a point on alt_bn128 (as in Gnosis
+        // CTF), not a plain keccak of (conditionId, indexSet).
+        const positionIdOf = async (indexSet) => conditionalFacet.getPositionId(
+            MOCK_TOKEN_ADDRESS,
+            await conditionalFacet.getCollectionId(ethers.constants.HashZero, CONDITION_ID, indexSet)
         );
-        
-        const collectionId1 = ethers.utils.keccak256(
-            ethers.utils.solidityPack(
-                ["bytes32", "uint256"], 
-                [CONDITION_ID, 2] // indexSet for YES (outcome 1) = 2
-            )
-        );
-
-        const positionIdNO = ethers.utils.keccak256(
-            ethers.utils.solidityPack(
-                ["address", "bytes32"],
-                [MOCK_TOKEN_ADDRESS, collectionId0]
-            )
-        );
-
-        const positionIdYES = ethers.utils.keccak256(
-            ethers.utils.solidityPack(
-                ["address", "bytes32"],
-                [MOCK_TOKEN_ADDRESS, collectionId1]
-            )
-        );
+        const positionIdNO = await positionIdOf(1); // indexSet 1 = outcome 0
+        const positionIdYES = await positionIdOf(2); // indexSet 2 = outcome 1
 
         console.log("📍 Calculated position IDs:");
-        console.log("  - NO Position ID:", positionIdNO);
-        console.log("  - YES Position ID:", positionIdYES);
+        console.log("  - NO Position ID:", positionIdNO.toString());
+        console.log("  - YES Position ID:", positionIdYES.toString());
 
         // Verify balances
         console.log("\n4️⃣ Verifying token balances...");
@@ -128,12 +108,13 @@ async function main() {
             console.log("✅ Position tokens successfully created!");
             
             console.log("\n🔧 Update your .env file with these position IDs:");
-            console.log(`POSITION_ID_0="${positionIdNO}"`);
-            console.log(`POSITION_ID_1="${positionIdYES}"`);
+            console.log(`POSITION_ID_0="${positionIdNO.toString()}"`);
+            console.log(`POSITION_ID_1="${positionIdYES.toString()}"`);
             
             console.log("\n💡 Next steps:");
             console.log("1. Update your .env file with the position IDs above");
-            console.log("2. Run: npx hardhat run scripts/admin-scripts/14-create-cross-currency-orders.js --network baseSepolia");
+            console.log("2. Approve the Diamond for the position tokens: scripts/admin-scripts/7-approve-conditional-tokens.js");
+            console.log("3. Orders are signed off-chain and sent to the orderbook; the operator settles them with matchOrders");
         } else {
             throw new Error("❌ Position token split failed - zero balances detected");
         }

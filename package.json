@@ -32,6 +32,8 @@
     "governance:setup:baseSepolia": "npx hardhat --config hardhat.governance.config.js clean && npx hardhat --config hardhat.governance.config.js compile && npx hardhat clean && npx hardhat compile && npx hardhat run --no-compile scripts/governance/setup-access-manager.js --network baseSepolia",
     "governance:rehearse:sepolia": "npx hardhat --config hardhat.governance.config.js clean && npx hardhat --config hardhat.governance.config.js compile && npx hardhat clean && npx hardhat compile && npx hardhat run --no-compile scripts/governance/rehearse-governance-fork.js",
     "governance:rehearse:owner-call": "npx hardhat run scripts/governance/rehearse-owner-call-fork.js",
+    "staging:rehearse:sepolia": "npx hardhat --config hardhat.governance.config.js compile && npx hardhat clean && npx hardhat compile && npx hardhat run --no-compile scripts/staging/rehearse-staging-fork.js",
+    "governance:test-cut:baseSepolia": "npx hardhat --config hardhat.governance.config.js compile && npx hardhat clean && npx hardhat compile && npx hardhat run --no-compile scripts/upgrades/governance-test-cut.js --network baseSepolia",
     "governance:op:baseSepolia": "npx hardhat --config hardhat.governance.config.js compile && npx hardhat run scripts/governance/operation.js --network baseSepolia",
     "oracle:replay:baseSepolia": "npx hardhat run scripts/oracle-replay-batch.js --network baseSepolia",
     "oracle:replay:base": "npx hardhat run scripts/oracle-replay-batch.js --network base",
