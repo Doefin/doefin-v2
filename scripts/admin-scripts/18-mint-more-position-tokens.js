@@ -64,7 +64,7 @@ async function main() {
             COLLATERAL_TOKEN_ADDRESS,
             ethers.constants.HashZero, // Parent collectionId
             CONDITION_ID,
-            [0, 1], // partition for binary outcome (NO=0, YES=1)
+            [1, 2], // partition: index sets for outcome 0 (NO) and outcome 1 (YES); 0 reverts InvalidIndexSet
             splitAmount,
             { gasLimit: 800000 } // Sufficient gas limit
         );
@@ -87,7 +87,8 @@ async function main() {
             const transferEvent = transferEvents[0];
             console.log("📊 Position tokens created:");
             console.log("   Position IDs:", transferEvent.args.ids.map(id => id.toString()));
-            console.log("   Amounts:", transferEvent.args.values.map(val => ethers.utils.formatEther(val)));
+            // args.values is the array's own values() method in ethers v5: read the field by position.
+            console.log("   Amounts:", transferEvent.args[4].map(val => ethers.utils.formatUnits(val, decimals)));
         }
 
     } catch (error) {
@@ -107,12 +108,11 @@ async function main() {
     const balance0 = await erc1155.balanceOf(deployer.address, POSITION_ID_0);
     const balance1 = await erc1155.balanceOf(deployer.address, POSITION_ID_1);
     
-    console.log(`📊 Position 0 (NO) balance: ${ethers.utils.formatEther(balance0)}`);
-    console.log(`📊 Position 1 (YES) balance: ${ethers.utils.formatEther(balance1)}`);
+    console.log(`📊 Position 0 (NO) balance: ${ethers.utils.formatUnits(balance0, decimals)}`);
+    console.log(`📊 Position 1 (YES) balance: ${ethers.utils.formatUnits(balance1, decimals)}`);
 
     console.log("\n🎉 Position token minting complete!");
-    console.log("\n💡 Next step: Run cross-currency order creation:");
-    console.log("   npx hardhat run scripts/admin-scripts/14-create-cross-currency-orders.js --network baseSepolia");
+    console.log("\n💡 Next step: orders are signed off-chain and sent to the orderbook; the operator settles them with matchOrders.");
 }
 
 main()
