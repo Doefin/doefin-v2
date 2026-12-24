@@ -185,7 +185,6 @@ async function main() {
     "DiamondLoupeFacet",
     "OwnershipFacet",
     "ERC1155Facet",
-    "ERC1155ReceiverFacet",
     "ConditionalTokensFacet",
     "ConditionManagerFacet",
     "DoefinV1BlockHeaderOracle",

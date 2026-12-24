@@ -1,7 +1,7 @@
 {
   "contractName": "Diamond",
   "description": "Merged ABI for the Doefin v3 Diamond proxy (all active facets).",
-  "generatedAt": "2026-12-15T13:20:36.066Z",
+  "generatedAt": "2026-12-23T12:11:30.197Z",
   "contracts": [
     "Diamond",
     "DiamondCutFacet",
@@ -16,18 +16,17 @@
     "ConditionalTokensFacet",
     "ConditionManagerFacet",
     "ERC1155Facet",
-    "ERC1155ReceiverFacet",
     "DoefinV1BlockHeaderOracle",
     "OracleAdapterFacet",
     "MarketDataFacet"
   ],
-  "totalEntries": 252,
+  "totalEntries": 249,
   "entriesByType": {
     "constructor": 1,
     "fallback": 1,
     "receive": 1,
-    "function": 102,
-    "event": 44,
+    "function": 100,
+    "event": 43,
     "error": 103
   },
   "perContract": [
@@ -88,18 +87,13 @@
     },
     {
       "contract": "ConditionManagerFacet",
-      "added": 22,
+      "added": 21,
       "duplicates": 9
     },
     {
       "contract": "ERC1155Facet",
       "added": 8,
       "duplicates": 7
-    },
-    {
-      "contract": "ERC1155ReceiverFacet",
-      "added": 2,
-      "duplicates": 0
     },
     {
       "contract": "DoefinV1BlockHeaderOracle",
@@ -2422,84 +2416,6 @@
       "type": "function"
     },
     {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        },
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "uint256[]",
-          "name": "",
-          "type": "uint256[]"
-        },
-        {
-          "internalType": "bytes",
-          "name": "",
-          "type": "bytes"
-        }
-      ],
-      "name": "onERC1155BatchReceived",
-      "outputs": [
-        {
-          "internalType": "bytes4",
-          "name": "",
-          "type": "bytes4"
-        }
-      ],
-      "stateMutability": "pure",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        },
-        {
-          "internalType": "address",
-          "name": "",
-          "type": "address"
-        },
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        },
-        {
-          "internalType": "bytes",
-          "name": "",
-          "type": "bytes"
-        }
-      ],
-      "name": "onERC1155Received",
-      "outputs": [
-        {
-          "internalType": "bytes4",
-          "name": "",
-          "type": "bytes4"
-        }
-      ],
-      "stateMutability": "pure",
-      "type": "function"
-    },
-    {
       "inputs": [],
       "name": "owner",
       "outputs": [
@@ -3638,55 +3554,6 @@
         }
       ],
       "name": "MaxOracleStalenessUpdated",
-      "type": "event"
-    },
-    {
-      "anonymous": false,
-      "inputs": [
-        {
-          "indexed": true,
-          "internalType": "bytes32",
-          "name": "questionId",
-          "type": "bytes32"
-        },
-        {
-          "indexed": true,
-          "internalType": "bytes32",
-          "name": "conditionId",
-          "type": "bytes32"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "startBlockHeight",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "blockCount",
-          "type": "uint256"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256[]",
-          "name": "durationBuckets",
-          "type": "uint256[]"
-        },
-        {
-          "indexed": false,
-          "internalType": "uint256",
-          "name": "settlementBlock",
-          "type": "uint256"
-        },
-        {
-          "indexed": true,
-          "internalType": "address",
-          "name": "creator",
-          "type": "address"
-        }
-      ],
-      "name": "MiningDurationQuestionCreated",
       "type": "event"
     },
     {

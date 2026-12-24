@@ -45,9 +45,10 @@ describe("DiamondTest", async function () {
       addresses.push(address);
     }
     initialFacetCount = addresses.length;
-    // DiamondCutFacet + 15 deployed facets = 16
-    // (SettlementAdminFacet extracted from SettlementFacet — SCRUM-230 / ARCH-01)
-    assert.equal(initialFacetCount, 16);
+    // DiamondCutFacet + 14 deployed facets = 15
+    // (SettlementAdminFacet extracted from SettlementFacet — SCRUM-230 / ARCH-01;
+    // ERC1155ReceiverFacet removed — DOE-25)
+    assert.equal(initialFacetCount, 15);
   });
 
   it("facets should have the right function selectors -- call to facetFunctionSelectors function", async () => {

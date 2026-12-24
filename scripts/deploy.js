@@ -136,7 +136,6 @@ async function deployDiamond() {
     "DiamondLoupeFacet",
     "OwnershipFacet",
     "ERC1155Facet",
-    "ERC1155ReceiverFacet",
     "ConditionalTokensFacet",
     "ConditionManagerFacet",
     "DoefinV1BlockHeaderOracle",

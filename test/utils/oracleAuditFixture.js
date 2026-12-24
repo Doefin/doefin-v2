@@ -18,6 +18,7 @@ const {
   encodeBlockCount,
   encodeMiningDuration,
 } = require("./oracleAdapterUtils.js");
+const { addLegacyMarketCreators, createLegacyMiningDuration, createLegacyDifficultyMarket } = require("./legacyMarkets.js");
 
 const BASE_PER_TX_GAS_CAP = 16_777_216; // 2^24 — EIP-7825 per-transaction gas cap on Base
 
@@ -87,6 +88,8 @@ async function deployOracleAuditDiamond() {
   const accessControl = await ethers.getContractAt("AccessControlFacet", diamondAddress);
 
   await (await accessControl.connect(owner).addMarketMaker(marketMaker.address)).wait();
+  // DOE-23 / DOE-27: markets the current rules no longer create come from the test-only legacy creators.
+  const legacyWriter = await addLegacyMarketCreators(diamondAddress, owner);
 
   return {
     diamondAddress,
@@ -95,6 +98,7 @@ async function deployOracleAuditDiamond() {
     oracleAdapter,
     ctf,
     accessControl,
+    legacyWriter,
     signers: { owner, marketMaker, attacker, outsider },
   };
 }
@@ -113,11 +117,27 @@ const createThreshold = (ctx, threshold, targetHeight, opts) =>
 const createRange = (ctx, targetHeight, buckets, opts) =>
   createQuestion(ctx, QuestionType.DifficultyRange, encodeDifficultyRange(targetHeight, buckets), buckets.length + 1, opts);
 
+/**
+ * A difficulty market with no lead over the oracle's tip, as created before DOE-27 (the target's
+ * period need only start after the next block). For tests of the trading cutoff and of resolution
+ * whose oracle starts too close to a boundary for the 36-block margin.
+ */
+const createLegacyThreshold = (ctx, threshold, targetHeight, { salt = ethers.constants.HashZero, uri = "ipfs://orc-poc" } = {}) =>
+  createLegacyDifficultyMarket(ctx.legacyWriter, ctx.signers.marketMaker, QuestionType.DifficultyThreshold, encodeDifficultyThreshold(threshold, targetHeight), 2, uri, salt);
+
+const createLegacyRange = (ctx, targetHeight, buckets, { salt = ethers.constants.HashZero, uri = "ipfs://orc-poc" } = {}) =>
+  createLegacyDifficultyMarket(ctx.legacyWriter, ctx.signers.marketMaker, QuestionType.DifficultyRange, encodeDifficultyRange(targetHeight, buckets), buckets.length + 1, uri, salt);
+
 const createBlockCount = (ctx, startTs, endTs, buckets, opts) =>
   createQuestion(ctx, QuestionType.BlockCount, encodeBlockCount(startTs, endTs, buckets), buckets.length + 1, opts);
 
-const createDuration = (ctx, startHeight, blockCount, buckets, opts) =>
-  createQuestion(ctx, QuestionType.MiningDuration, encodeMiningDuration(startHeight, blockCount, buckets), buckets.length + 1, opts);
+/**
+ * A MiningDuration market as the market maker. Since DOE-23 createConditionWithMetadata refuses the
+ * type, so this goes through the legacy creator: the same checks and records as before, for the
+ * markets created then, which still resolve, trade and void.
+ */
+const createDuration = (ctx, startHeight, blockCount, buckets, { salt = ethers.constants.HashZero, uri = "ipfs://orc-poc" } = {}) =>
+  createLegacyMiningDuration(ctx.legacyWriter, ctx.signers.marketMaker, encodeMiningDuration(startHeight, blockCount, buckets), buckets.length + 1, uri, salt);
 
 /** Payout numerators as numbers; all zeros ⇔ the condition is unresolved. */
 async function payouts(ctx, conditionId) {
@@ -220,6 +240,8 @@ module.exports = {
   createQuestion,
   createThreshold,
   createRange,
+  createLegacyThreshold,
+  createLegacyRange,
   createBlockCount,
   createDuration,
   payouts,

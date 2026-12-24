@@ -4,6 +4,7 @@
  */
 
 const { deployDiamond } = require("../../scripts/deploy.js");
+const { addLegacyMarketCreators } = require("../utils/legacyMarkets.js");
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
@@ -29,6 +30,7 @@ const nextPeriodStart = (height) => (Math.floor((Number(height) + 1) / 2016) + 1
 
 describe("Oracle Adapter Integration", function () {
   let diamondAddress;
+  let legacyWriter;
   let conditionManager;
   let oracleAdapter;
   let blockHeaderOracle;
@@ -62,6 +64,8 @@ describe("Oracle Adapter Integration", function () {
       diamondAddress
     );
     await accessControl.connect(owner).addMarketMaker(marketMaker.address);
+    // DOE-23: MiningDuration markets come from the legacy creator (test/utils/legacyMarkets.js).
+    legacyWriter = await addLegacyMarketCreators(diamondAddress, owner);
 
     // Load test blocks
     initBlocks = getInitializationBlocks();
@@ -319,10 +323,9 @@ describe("Oracle Adapter Integration", function () {
         durationBuckets
       );
 
-      const tx = await conditionManager
+      const tx = await legacyWriter
         .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .createLegacyMiningDuration(
           metadata,
           3, // 2 buckets + 1 = 3 outcomes
           "test://duration",
@@ -344,10 +347,9 @@ describe("Oracle Adapter Integration", function () {
         durationBuckets
       );
 
-      const tx = await conditionManager
+      const tx = await legacyWriter
         .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .createLegacyMiningDuration(
           metadata,
           3,
           "test://duration-max",
@@ -369,10 +371,9 @@ describe("Oracle Adapter Integration", function () {
         durationBuckets
       );
 
-      const tx = await conditionManager
+      const tx = await legacyWriter
         .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .createLegacyMiningDuration(
           metadata,
           2,
           "test://duration-single",
@@ -486,10 +487,9 @@ describe("Oracle Adapter Integration", function () {
           ethers.constants.HashZero
         );
 
-      await conditionManager
+      await legacyWriter
         .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .createLegacyMiningDuration(
           durationMetadata,
           2,
           "test://mixed-duration",
@@ -688,10 +688,9 @@ describe("Oracle Adapter Integration", function () {
       const metadata = encodeMiningDuration(startBlock, blockCount, durationBuckets);
 
       // Use callStatic to get return values
-      const [, questionId] = await conditionManager
+      const [, questionId] = await legacyWriter
         .connect(marketMaker)
-        .callStatic.createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .callStatic.createLegacyMiningDuration(
           metadata,
           3, // 2 buckets + 1 = 3 outcomes
           "test://e2e-duration",
@@ -699,10 +698,9 @@ describe("Oracle Adapter Integration", function () {
         );
 
       // Send actual transaction
-      const tx = await conditionManager
+      const tx = await legacyWriter
         .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .createLegacyMiningDuration(
           metadata,
           3,
           "test://e2e-duration",
@@ -861,8 +859,7 @@ describe("Oracle Adapter Integration", function () {
       );
 
       await expect(
-        conditionManager.connect(marketMaker).createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        legacyWriter.connect(marketMaker).createLegacyMiningDuration(
           metadata,
           3,
           "test://excess-blocks",

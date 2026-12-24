@@ -367,49 +367,15 @@ describe("ConditionManagerFacet", function () {
       ).to.be.revertedWith("OracleAdapter_QuestionTypeDisabled()");
     });
 
-    it("should emit MiningDurationQuestionCreated event with duration buckets", async () => {
-      const currentHeight = ethers.BigNumber.from(0);
-      const startBlockHeight = currentHeight.add(1);
-      const blockCount = 2;
-      const settlementBlock = startBlockHeight.add(blockCount + SETTLEMENT_DELAY);
-      const durationBuckets = [600, 1200]; // 10, 20 minutes
-      const metadata = encodeMiningDuration(
-        startBlockHeight,
-        blockCount,
-        durationBuckets
-      );
+    it("should refuse MiningDuration questions (DOE-23)", async () => {
+      // The end block's miner picks the timestamp the market measures, so the type is disabled.
+      const metadata = encodeMiningDuration(1, 2, [600, 1200]);
 
-      const [conditionId, questionId] = await conditionManagerFacet
-        .connect(marketMaker)
-        .callStatic.createConditionWithMetadata(
-          QuestionType.MiningDuration,
-          metadata,
-          3, // 2 buckets + 1 = 3 outcomes
-          "ipfs://test-duration",
-          ethers.constants.HashZero
-        );
-
-      const tx = await conditionManagerFacet
-        .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
-          metadata,
-          3,
-          "ipfs://test-duration",
-          ethers.constants.HashZero
-        );
-
-      await expect(tx)
-        .to.emit(conditionManagerFacet, "MiningDurationQuestionCreated")
-        .withArgs(
-          questionId,
-          conditionId,
-          startBlockHeight,
-          blockCount,
-          durationBuckets,
-          settlementBlock,
-          marketMaker.address
-        );
+      await expect(
+        conditionManagerFacet
+          .connect(marketMaker)
+          .createConditionWithMetadata(QuestionType.MiningDuration, metadata, 3, "ipfs://test-duration", ethers.constants.HashZero)
+      ).to.be.revertedWith("OracleAdapter_QuestionTypeDisabled()");
     });
 
     it("should emit both generic and specialized events", async () => {
@@ -539,13 +505,13 @@ describe("ConditionManagerFacet", function () {
 
     it("should allow creator to cancel condition", async () => {
       // A non-owner creator: a market maker's oracle-backed market (legacy creation is owner-only).
-      const metadata = encodeMiningDuration(1, 1, [600]);
+      const metadata = encodeDifficultyThreshold(1, 4032);
       const [mmConditionId] = await conditionManagerFacet
         .connect(marketMaker)
-        .callStatic.createConditionWithMetadata(QuestionType.MiningDuration, metadata, 2, "ipfs://mm-cancel", ethers.constants.HashZero);
+        .callStatic.createConditionWithMetadata(QuestionType.DifficultyThreshold, metadata, 2, "ipfs://mm-cancel", ethers.constants.HashZero);
       await conditionManagerFacet
         .connect(marketMaker)
-        .createConditionWithMetadata(QuestionType.MiningDuration, metadata, 2, "ipfs://mm-cancel", ethers.constants.HashZero);
+        .createConditionWithMetadata(QuestionType.DifficultyThreshold, metadata, 2, "ipfs://mm-cancel", ethers.constants.HashZero);
 
       await expect(conditionManagerFacet.connect(marketMaker).cancelCondition(mmConditionId))
         .to.emit(conditionManagerFacet, "ConditionCancelled")

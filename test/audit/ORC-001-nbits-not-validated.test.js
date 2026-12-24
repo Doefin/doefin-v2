@@ -64,7 +64,7 @@ const {
   snapshotFixture,
   deployOracleAuditDiamond,
   initSyntheticOracle,
-  createThreshold,
+  createLegacyThreshold, // no 36-block lead (DOE-27): these headers start too close to the boundary
   payouts,
   submitEach,
   submitBatch,
@@ -147,7 +147,7 @@ describe("PENTEST · ORC-001 (CRITICAL) — nBits never validated; PoW vs parent
 
   it("CONTROL — the real canonical chain 42329..42342 is accepted and a DifficultyThreshold(>2 @ 42336) resolves YES", async function () {
     const ctx = await loadReal2010();
-    const { conditionId } = await createThreshold(ctx, THRESHOLD, TARGET_HEIGHT);
+    const { conditionId } = await createLegacyThreshold(ctx, THRESHOLD, TARGET_HEIGHT);
 
     await submitEach(ctx, REAL.headers(TIP + 1, SETTLEMENT_HEIGHT));
 
@@ -222,7 +222,7 @@ describe("PENTEST · ORC-001 (CRITICAL) — nBits never validated; PoW vs parent
   describe("(d) end-to-end — the attacker can no longer choose a DifficultyThreshold outcome", function () {
     it("ATTACK BLOCKED — the forged branch H1..H14 is refused, the question stays open, and the real chain resolves it YES", async function () {
       const ctx = await loadReal2010();
-      const { conditionId } = await createThreshold(ctx, THRESHOLD, TARGET_HEIGHT);
+      const { conditionId } = await createLegacyThreshold(ctx, THRESHOLD, TARGET_HEIGHT);
       const { headers: attack } = attackerBranch(SETTLEMENT_HEIGHT - TIP - 1); // H1..H14 → heights 42329..42342
 
       await expect(ctx.oracle.connect(ctx.signers.attacker).submitBatchBlocks(attack)).to.be.revertedWith(

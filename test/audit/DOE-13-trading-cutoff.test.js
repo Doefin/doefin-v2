@@ -21,12 +21,13 @@ const { expect } = require("chai");
 const { ethers, network } = require("hardhat");
 const sc = require("../utils/syntheticChain.js");
 const { setupAuditFixture, UNIT } = require("../utils/auditFixture.js");
+const { addLegacyMarketCreators } = require("../utils/legacyMarkets.js");
 const { getCollectionId, getPositionId } = require("../utils/ctfUtils.js");
 const {
   isolateChainState,
   snapshotFixture,
-  createThreshold,
-  createRange,
+  createLegacyThreshold, // no 36-block lead (DOE-27): these headers start too close to the boundary
+  createLegacyRange,
   createDuration,
   payouts,
   initSyntheticOracle,
@@ -51,6 +52,8 @@ async function deploy() {
     oracleAdapter: await at("OracleAdapterFacet"),
     conditionManager: base.contracts.conditionMgr,
     ctf: base.contracts.conditionalTokens,
+    // DOE-23: mining-duration markets come from the legacy creator (createDuration).
+    legacyWriter: await addLegacyMarketCreators(base.diamondAddress, base.signers.owner),
     signers: { ...base.signers, marketMaker: base.signers.owner },
   };
 }
@@ -133,8 +136,8 @@ describe("CertiK DOE-13 (MEDIUM) — trading after the outcome is public", funct
 
   describe("difficulty markets (real headers around the retarget at 42336)", function () {
     for (const [name, create] of [
-      ["threshold", (ctx, target) => createThreshold(ctx, 3, target)],
-      ["range", (ctx, target) => createRange(ctx, target, [4])],
+      ["threshold", (ctx, target) => createLegacyThreshold(ctx, 3, target)],
+      ["range", (ctx, target) => createLegacyRange(ctx, target, [4])],
     ]) {
       it(`${name} — settles until 42334, refused from 42335 although the target is 42340`, async function () {
         const ctx = await loadReal();
@@ -167,7 +170,7 @@ describe("CertiK DOE-13 (MEDIUM) — trading after the outcome is public", funct
         [BOUNDARY + 2015, BOUNDARY - 1],
         [BOUNDARY + 2016, BOUNDARY + 2015],
       ]) {
-        const { conditionId } = await createThreshold(ctx, 3, target);
+        const { conditionId } = await createLegacyThreshold(ctx, 3, target);
         expect(await ctx.oracleAdapter.getTradingCutoffBlock(conditionId), `target ${target}`).to.equal(cutoff);
       }
     });
@@ -176,7 +179,7 @@ describe("CertiK DOE-13 (MEDIUM) — trading after the outcome is public", funct
       const ctx = await loadReal();
       const { collateral, conditionalTokens } = ctx.contracts;
       const { seller, buyerB } = ctx.signers;
-      const { conditionId } = await createThreshold(ctx, 3, BOUNDARY);
+      const { conditionId } = await createLegacyThreshold(ctx, 3, BOUNDARY);
       await seedMarket(ctx, conditionId);
       await submitEach(ctx, REAL.headers(42329, BOUNDARY - 1));
 
@@ -226,7 +229,7 @@ describe("CertiK DOE-13 (MEDIUM) — trading after the outcome is public", funct
 
     it("a market created before the fix has no record and behaves as before", async function () {
       const ctx = await loadReal();
-      const { conditionId } = await createThreshold(ctx, 3, BOUNDARY + 4);
+      const { conditionId } = await createLegacyThreshold(ctx, 3, BOUNDARY + 4);
       const ids = await seedMarket(ctx, conditionId);
       const record = ethers.utils.keccak256(ethers.utils.defaultAbiCoder.encode(["bytes32", "bytes32"], [conditionId, QUESTION_STORAGE_SLOT]));
       expect(await ethers.provider.getStorageAt(ctx.diamondAddress, record)).to.not.equal(ethers.constants.HashZero);

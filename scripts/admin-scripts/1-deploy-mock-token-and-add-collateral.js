@@ -1,4 +1,8 @@
+// addCollateralToken is owner-only: scripts/lib/owner-call.js sends it the way the Diamond's owner
+// takes it. On Base Sepolia the owner is the AccessManager (SCRUM-492), which delays it: the first run
+// schedules both registrations in one Safe transaction; a run after the delay executes them.
 const { ethers } = require("hardhat");
+const { ownerCalls, isDone, reportPending } = require("../lib/owner-call");
 require("dotenv").config();
 
 async function deployOrAttach(name, symbol, decimals, existingAddress, provider) {
@@ -23,7 +27,8 @@ async function deployOrAttach(name, symbol, decimals, existingAddress, provider)
     return { token, address: token.address, deployed: true };
 }
 
-async function registerCollateral(diamond, tokenAddress, decimals, symbol) {
+/** The addCollateralToken call a token still needs, or null when it is registered. */
+async function collateralCall(diamond, tokenAddress, decimals, symbol) {
     let isAlready = false;
     try {
         isAlready = await diamond.isAllowedCollateral(tokenAddress);
@@ -31,13 +36,9 @@ async function registerCollateral(diamond, tokenAddress, decimals, symbol) {
 
     if (isAlready) {
         console.log(`   ✅ ${symbol} already registered as collateral`);
-        return;
+        return null;
     }
-
-    const unitPerPair = ethers.utils.parseUnits("1", decimals);
-    const tx = await diamond.addCollateralToken(tokenAddress, unitPerPair, { gasLimit: 500000 });
-    await tx.wait();
-    console.log(`   ✅ ${symbol} registered as collateral (unit: 1e${decimals})`);
+    return { fn: "addCollateralToken", args: [tokenAddress, ethers.utils.parseUnits("1", decimals).toString()], symbol, decimals };
 }
 
 async function main() {
@@ -77,8 +78,17 @@ async function main() {
     const AdminConfigFacet = await ethers.getContractFactory("AdminConfigFacet");
     const diamond = AdminConfigFacet.attach(DIAMOND_ADDRESS);
 
-    await registerCollateral(diamond, wbtcAddress, 8, "mWBTC");
-    await registerCollateral(diamond, usdtAddress, 6, "mUSDT");
+    const calls = [
+        await collateralCall(diamond, wbtcAddress, 8, "mWBTC"),
+        await collateralCall(diamond, usdtAddress, 6, "mUSDT"),
+    ].filter(Boolean);
+    const results = await ownerCalls({ diamond: DIAMOND_ADDRESS, calls, label: "register mock collaterals" });
+    results.forEach((r, i) => console.log(`   ${r.status === "done" ? "✅" : "⏳"} ${calls[i].symbol}: ${r.status} through ${r.route} (unit: 1e${calls[i].decimals})`));
+    if (!isDone(results)) {
+        reportPending(results);
+        console.log("     Before running again, put MWBTC_TOKEN_ADDRESS and MUSDT_TOKEN_ADDRESS (below) in .env:");
+        console.log("     a run that deploys new tokens schedules new calls instead of executing these.");
+    }
 
     // ── Summary ──────────────────────────────────────────────────────────────
     console.log("\n🎉 Done!");

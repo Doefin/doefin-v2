@@ -5,6 +5,7 @@
  */
 
 const { deployDiamond } = require("../../scripts/deploy.js");
+const { addLegacyMarketCreators } = require("../utils/legacyMarkets.js");
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
@@ -23,6 +24,7 @@ const {
 
 describe("Batch Submission Settlement Fix Verification", function () {
   let diamondAddress;
+  let legacyWriter;
   let conditionManager;
   let oracleAdapter;
   let blockHeaderOracle;
@@ -86,6 +88,8 @@ describe("Batch Submission Settlement Fix Verification", function () {
       diamondAddress
     );
     await accessControl.connect(owner).addMarketMaker(marketMaker.address);
+    // DOE-23: MiningDuration markets come from the legacy creator (test/utils/legacyMarkets.js).
+    legacyWriter = await addLegacyMarketCreators(diamondAddress, owner);
 
     // Use the same production blocks for initialization (first 17 blocks)
     initBlocks = productionBlocks.slice(0, 17);
@@ -120,10 +124,9 @@ describe("Batch Submission Settlement Fix Verification", function () {
       const blockCount = 1;
       const settlementBlockHeight = startBlockHeight + blockCount + SETTLEMENT_DELAY;
       const metadata = encodeMiningDuration(startBlockHeight, blockCount, [600]); // <10 min | >=10 min
-      const createTx = await conditionManager
+      const createTx = await legacyWriter
         .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .createLegacyMiningDuration(
           metadata,
           2, // binary outcome
           "test://batch-submission-bug-repro",

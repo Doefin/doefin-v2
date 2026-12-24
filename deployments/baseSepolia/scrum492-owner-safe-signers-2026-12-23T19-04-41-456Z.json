@@ -1,0 +1,33 @@
+{
+  "ticket": "SCRUM-492",
+  "findings": [
+    "DOE-01"
+  ],
+  "network": "baseSepolia",
+  "chainId": 84532,
+  "safe": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+  "before": {
+    "owners": [
+      "0x4EB98f6284C41142f8bEc04Bdb08A75f37592894"
+    ],
+    "threshold": 1
+  },
+  "after": {
+    "owners": [
+      "0xA0f6f131ABa3BaF2cBe82CB1f1E3f02FF4c50A32",
+      "0xa9747c7F018D2887EA2c58843C9519133CAcf37E",
+      "0x4EB98f6284C41142f8bEc04Bdb08A75f37592894"
+    ],
+    "threshold": 2
+  },
+  "safeTxHash": "0xd771e023461823a3acf647708b5c63beb87e4f6abcc1868803ccedfa5deb4eca",
+  "txHash": "0x943aa83545d87c1975eeac1d2bd9a502a08e7f227608a7800cc0f2707442dde1",
+  "block": 75654051,
+  "git": {
+    "commit": "6937e6fa9482385b0b330a9dfff94381cf941410",
+    "dirty": []
+  },
+  "postCheck": {
+    "passed": true
+  }
+}

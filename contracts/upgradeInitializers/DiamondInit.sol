@@ -20,7 +20,6 @@ import {IERC165} from "../interfaces/IERC165.sol";
 import {IConditionalTokens} from "../interfaces/IConditionalTokens.sol";
 import {IConditionManager} from "../interfaces/IConditionManager.sol";
 import {IERC1155Facet} from "../interfaces/IERC1155.sol";
-import {IERC1155TokenReceiver} from "../interfaces/IERC1155TokenReceiver.sol";
 import {IAccessControl} from "../interfaces/IAccessControl.sol";
 import {IAdminConfig} from "../interfaces/IAdminConfig.sol";
 import {IDoefinBlockHeaderOracle} from "../interfaces/IDoefinBlockHeaderOracle.sol";
@@ -28,6 +27,7 @@ import {ISignatureVerifier} from "../interfaces/ISignatureVerifier.sol";
 import {INonceManager} from "../interfaces/INonceManager.sol";
 import {ISettlement} from "../interfaces/ISettlement.sol";
 import {ISettlementAdmin} from "../interfaces/ISettlementAdmin.sol";
+import {IMarketData} from "../interfaces/IMarketData.sol";
 
 // It is expected that this contract is customized if you want to deploy your diamond
 // with data from a deployment script. Use the init function to initialize state variables
@@ -84,7 +84,6 @@ contract DiamondInit {
         ds.supportedInterfaces[type(IConditionalTokens).interfaceId] = true;
         ds.supportedInterfaces[type(IConditionManager).interfaceId] = true;
         ds.supportedInterfaces[type(IERC1155Facet).interfaceId] = true;
-        ds.supportedInterfaces[type(IERC1155TokenReceiver).interfaceId] = true;
         ds.supportedInterfaces[type(IAccessControl).interfaceId] = true;
         ds.supportedInterfaces[type(IAdminConfig).interfaceId] = true;
         ds.supportedInterfaces[type(IDoefinBlockHeaderOracle).interfaceId] = true;
@@ -93,6 +92,9 @@ contract DiamondInit {
         ds.supportedInterfaces[type(INonceManager).interfaceId] = true;
         ds.supportedInterfaces[type(ISettlement).interfaceId] = true;
         ds.supportedInterfaces[type(ISettlementAdmin).interfaceId] = true;
+        // DOE-17: MarketDataFacet implements IMarketData. OracleAdapterFacet is not registered:
+        // it does not implement IOracleAdapter, which declares functions the Diamond does not route.
+        ds.supportedInterfaces[type(IMarketData).interfaceId] = true;
 
         // add your own state variables
         // EIP-2535 specifies that the `diamondCut` function takes two optional

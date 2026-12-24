@@ -165,7 +165,8 @@ library LibERC1155 {
     ) private {
         // CTF-008: the Diamond holds positions during Mint / Merge settlement; asking itself to
         // accept them was an external self-call that made settlement depend on the
-        // ERC1155ReceiverFacet selectors staying routed.
+        // ERC1155ReceiverFacet selectors staying routed. Since DOE-25 the Diamond has no
+        // receiver functions, so other ERC-1155 contracts' safe transfers to it revert.
         if (to == address(this)) return;
         if (to.code.length > 0) {
             if (IERC1155TokenReceiver(to).onERC1155Received(operator, from, id, value, data) != IERC1155TokenReceiver.onERC1155Received.selector)

@@ -33,7 +33,9 @@ contract ConditionManagerFacet is IConditionManager {
      * @dev Enhanced condition creation supporting Bitcoin-specific question types
      * @dev Automatically registers questions with the Oracle adapter for settlement
      * @dev Validates question parameters against current Bitcoin block height
-     * @param questionType The type of Bitcoin question (Threshold, Range, BlockCount, Duration)
+     * @param questionType The type of Bitcoin question. DifficultyThreshold and DifficultyRange are
+     *        accepted; BlockCount (ORC-004) and MiningDuration (DOE-23) revert
+     *        OracleAdapter_QuestionTypeDisabled
      * @param metadata Encoded question parameters specific to the question type
      * @param outcomeSlotCount Number of possible outcomes (must be > 1)
      * @param metadataURI Off-chain metadata URI for question details
@@ -93,7 +95,7 @@ contract ConditionManagerFacet is IConditionManager {
             (uint256 threshold, uint256 targetBlockHeight) = LibConditionMetadata.decodeDifficultyThreshold(metadata);
 
             // Validate parameters
-            LibConditionMetadata.validateDifficultyThreshold(threshold, targetBlockHeight, outcomeSlotCount, currentBlockHeight);
+            LibConditionMetadata.validateDifficultyThreshold(threshold, targetBlockHeight, outcomeSlotCount, currentBlockHeight, LibConditionMetadata.CREATION_LAG_MARGIN_BLOCKS);
 
             // Create oracle question
             LibOracleAdapter.createDifficultyThresholdQuestion(questionId, conditionId, threshold, targetBlockHeight);
@@ -101,7 +103,7 @@ contract ConditionManagerFacet is IConditionManager {
             (uint256 targetBlockHeight, uint256[] memory buckets) = LibConditionMetadata.decodeDifficultyRange(metadata);
 
             // Validate parameters
-            LibConditionMetadata.validateDifficultyRange(targetBlockHeight, buckets, outcomeSlotCount, currentBlockHeight);
+            LibConditionMetadata.validateDifficultyRange(targetBlockHeight, buckets, outcomeSlotCount, currentBlockHeight, LibConditionMetadata.CREATION_LAG_MARGIN_BLOCKS);
 
             // Create oracle question
             LibOracleAdapter.createDifficultyRangeQuestion(questionId, conditionId, targetBlockHeight, buckets);
@@ -111,13 +113,12 @@ contract ConditionManagerFacet is IConditionManager {
             // or never resolved. Redesign tracked separately; the question type stays in the enum.
             revert Errors.OracleAdapter_QuestionTypeDisabled();
         } else if (questionType == LibDoefinStorage.QuestionType.MiningDuration) {
-            (uint256 startBlockHeight, uint256 blockCount, uint256[] memory durationBuckets) = LibConditionMetadata.decodeMiningDuration(metadata);
-
-            // Validate parameters
-            LibConditionMetadata.validateMiningDuration(startBlockHeight, blockCount, durationBuckets, outcomeSlotCount, currentBlockHeight);
-
-            // Create oracle question
-            LibOracleAdapter.createMiningDurationQuestion(questionId, conditionId, startBlockHeight, blockCount, durationBuckets);
+            // DOE-23: disabled. The measured time is the end header's timestamp minus the start
+            // header's, and the miner of the end block picks that timestamp: anything above the
+            // median of the 11 blocks before it, up to 2 hours ahead. One miner could therefore
+            // choose the winning bucket, and over a short window make the duration negative, which
+            // resolves to bucket 0. Questions created before this change still resolve as before.
+            revert Errors.OracleAdapter_QuestionTypeDisabled();
         } else {
             revert Errors.OracleAdapter_InvalidQuestionType();
         }
@@ -216,6 +217,7 @@ contract ConditionManagerFacet is IConditionManager {
      * @custom:reverts ConditionDoesNotExist if condition was never created
      * @custom:reverts NotAuthorizedToCancel if caller lacks permission
      * @custom:reverts InvalidOracleAddress if condition has invalid Oracle
+     * @custom:reverts ConditionAlreadyResolved if the condition has a payout (DOE-18)
      * @custom:reverts ConditionAlreadyInactive if condition already cancelled
      * @custom:security Only creator or owner can cancel to prevent griefing
      * @custom:note Cancellation is irreversible - condition cannot be reactivated
@@ -232,6 +234,10 @@ contract ConditionManagerFacet is IConditionManager {
         }
 
         if (cond.oracle == address(0)) revert Errors.InvalidOracleAddress();
+
+        // DOE-18: a resolved condition is final; cancelling it would mark it both resolved and
+        // cancelled and emit a misleading ConditionCancelled.
+        if (ds.conditionalTokens.payoutDenominator[conditionId] != 0) revert Errors.ConditionAlreadyResolved();
 
         if (!cond.active) revert Errors.ConditionAlreadyInactive();
 

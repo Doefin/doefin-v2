@@ -1,13 +1,14 @@
 const { deployDiamond } = require("../../../scripts/deploy.js");
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
-const { QuestionType, encodeMiningDuration } = require("../../utils/oracleAdapterUtils.js");
+const { QuestionType, encodeDifficultyThreshold } = require("../../utils/oracleAdapterUtils.js");
 
 // The market-maker-gated entry point. (Legacy createCondition is owner-only since CTF-006.)
+// A difficulty market two periods ahead of the unseeded oracle (MiningDuration is disabled, DOE-23).
 function createMarket(conditionManagerFacet, signer, uri) {
   return conditionManagerFacet
     .connect(signer)
-    .createConditionWithMetadata(QuestionType.MiningDuration, encodeMiningDuration(1, 1, [600]), 2, uri, ethers.utils.id(uri));
+    .createConditionWithMetadata(QuestionType.DifficultyThreshold, encodeDifficultyThreshold(1, 4032), 2, uri, ethers.utils.id(uri));
 }
 
 const {

@@ -32,8 +32,9 @@ async function main() {
 
   // 2. Check SettlementFacet
   const settlement = await ethers.getContractAt("ISettlement", diamondAddress);
-  const operator = await settlement.getOperator();
-  const paused = await settlement.isTradingPaused();
+  const settlementAdmin = await ethers.getContractAt("ISettlementAdmin", diamondAddress);
+  const operator = await settlementAdmin.getOperator();
+  const paused = await settlementAdmin.isTradingPaused();
   const zeroFill = await settlement.getFilledAmount(ethers.constants.HashZero);
   console.log("SettlementFacet:");
   console.log("  Operator:", operator);
@@ -42,7 +43,7 @@ async function main() {
 
   if (operator === ethers.constants.AddressZero) {
     console.log(
-      "  WARNING: Operator is zero address. Call setOperator() before testing."
+      "  WARNING: Operator is zero address. Call setOperator() as the owner before testing (delayed when the AccessManager owns the Diamond: scripts/governance/operation.js)."
     );
   } else {
     console.log("  Operator is set");
@@ -76,7 +77,8 @@ async function main() {
     diamondAddress
   );
   const owner = await ownership.owner();
-  console.log("Diamond owner:", owner);
+  const { ownerKind } = require("./lib/owner-call");
+  console.log("Diamond owner:", owner, `(${await ownerKind(owner)})`);
   console.log("");
 
   // Summary
@@ -87,7 +89,7 @@ async function main() {
   } else {
     if (operator === ethers.constants.AddressZero)
       console.log("WARNING: setOperator() still needed.");
-    if (paused) console.log("WARNING: Trading is paused. Call unpauseTrading().");
+    if (paused) console.log("WARNING: Trading is paused. Run scripts/unpause-trading.js (the owner Safe; immediate through the AccessManager).");
   }
   console.log("===========================================");
 }

@@ -107,17 +107,19 @@ describe("PENTEST · ORC-006 (MEDIUM) — markets can be created with an already
     );
   });
 
-  it("ATTACK BLOCKED — the epoch boundary itself: the period's first block T is refused once its deciding block T−1 is the next to be mined", async function () {
-    // Undecided exactly while ⌊(tip+1)/2016⌋ < ⌊T/2016⌋. With tip = T−2 the deciding block T−1
-    // is still unmined (allowed); with tip = T−1 it is mined (refused, T > tip still holds).
+  it("ATTACK BLOCKED — the epoch boundary itself: the period's first block T is refused once its deciding block T−1 is within the 36-block lead (DOE-27)", async function () {
+    // ORC-006 refused T once the deciding block T−1 was mined. DOE-27 adds a lead for the blocks
+    // Bitcoin may be ahead of the oracle: allowed while ⌊(tip+1+36)/2016⌋ < ⌊T/2016⌋, so with
+    // tip = T−38 (allowed) and refused from tip = T−37, while T > tip still holds.
+    const MARGIN = 36;
     const ctx = await deployOracleAuditDiamond();
     const T = 2016 * 500;
-    const init = await initSyntheticOracle(ctx, { startHeight: T - 1 - sc.NUM_OF_BLOCK_HEADERS, startTimestamp: (await evmNow()) - 17 * sc.TARGET_SPACING });
-    expect(init[init.length - 1].blockNumber).to.equal(T - 2);
+    const init = await initSyntheticOracle(ctx, { startHeight: T - 1 - MARGIN - sc.NUM_OF_BLOCK_HEADERS, startTimestamp: (await evmNow()) - 17 * sc.TARGET_SPACING });
+    expect(init[init.length - 1].blockNumber).to.equal(T - 2 - MARGIN);
     await createThreshold(ctx, 1, T, { salt: ethers.utils.id("orc006-boundary-ok") });
 
     await submitEach(ctx, sc.extendChain(init[init.length - 1], 1, { tag: "orc006-boundary" }));
-    expect(await ctx.oracle.getCurrentBlockHeight()).to.equal(T - 1);
+    expect(await ctx.oracle.getCurrentBlockHeight()).to.equal(T - 1 - MARGIN);
     await expect(createThreshold(ctx, 1, T, { salt: ethers.utils.id("orc006-boundary-late") })).to.be.revertedWith(
       "OracleAdapter_DifficultyAlreadyDecided()"
     );

@@ -92,7 +92,16 @@ describe("AUDIT · CTF-005 / CTF-006 — resolution authority", function () {
 
       const resolved = await legacyCondition(owner);
       await conditionalTokens.connect(owner).reportPayouts(resolved.questionId, [1, 0]);
-      await conditionMgr.connect(owner).cancelCondition(resolved.conditionId);
+      // DOE-18: a resolved condition can no longer be cancelled, so it stays active and void refuses it.
+      await expect(conditionMgr.connect(owner).cancelCondition(resolved.conditionId)).to.be.revertedWith("ConditionAlreadyResolved()");
+      await expect(conditionMgr.connect(owner).voidCondition(resolved.conditionId)).to.be.revertedWith("ConditionStillActive()");
+      // One cancelled after it resolved, as cancelCondition allowed before DOE-18: void still refuses it.
+      const facet = await (await ethers.getContractFactory("LegacyStateWriterFacet")).deploy();
+      const selector = facet.interface.getSighash("cancelResolvedCondition(bytes32)");
+      await (await ethers.getContractAt("IDiamondCut", ctx.diamondAddress))
+        .connect(owner)
+        .diamondCut([{ facetAddress: facet.address, action: 0 /* Add */, functionSelectors: [selector] }], ethers.constants.AddressZero, "0x");
+      await (await ethers.getContractAt("LegacyStateWriterFacet", ctx.diamondAddress)).cancelResolvedCondition(resolved.conditionId);
       await expect(conditionMgr.connect(owner).voidCondition(resolved.conditionId)).to.be.revertedWith("ConditionAlreadyResolved()");
 
       await expect(conditionMgr.connect(owner).voidCondition(ethers.utils.id("missing"))).to.be.revertedWith("ConditionDoesNotExist()");

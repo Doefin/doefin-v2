@@ -4,6 +4,7 @@
  */
 
 const { deployDiamond } = require("../../scripts/deploy.js");
+const { addLegacyMarketCreators } = require("../utils/legacyMarkets.js");
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
@@ -25,6 +26,7 @@ const {
 
 describe("Oracle Auto-Resolution - End-to-End", function () {
   let diamondAddress;
+  let legacyWriter;
   let conditionManager;
   let oracleAdapter;
   let blockHeaderOracle;
@@ -66,6 +68,8 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
       diamondAddress
     );
     await accessControl.connect(owner).addMarketMaker(marketMaker.address);
+    // DOE-23: MiningDuration markets come from the legacy creator (test/utils/legacyMarkets.js).
+    legacyWriter = await addLegacyMarketCreators(diamondAddress, owner);
 
     initBlocks = getInitializationBlocks();
     testBlocks = getTestingBlocks();
@@ -91,17 +95,23 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
     const TARGET = 42336; // first block of the next period
     const SETTLEMENT = TARGET + SETTLEMENT_DELAY;
 
-    async function boundaryOracle() {
+    /**
+     * A Diamond with the market created, then the oracle seeded with real headers up to 42328. The
+     * market comes first because creation needs a 36-block lead over the oracle's tip (DOE-27) and
+     * the seeded tip, 42328, is 7 blocks before the deciding block 42335.
+     */
+    async function boundaryOracle(questionType, metadata, slots, uri) {
       const address = await deployDiamond();
       const oracle = await ethers.getContractAt("IDoefinBlockHeaderOracle", address);
       const cm = await ethers.getContractAt("IConditionManager", address);
       const ctf = await ethers.getContractAt("ConditionalTokensFacet", address);
       const ac = await ethers.getContractAt("IAccessControl", address);
       await ac.connect(owner).addMarketMaker(marketMaker.address);
+      const conditionId = await create(cm, questionType, metadata, slots, uri);
       await oracle.connect(owner).initializeBlockHeaderOracle(REAL.headers(42312, 42328), 42312);
       // Seeded mid-period: the retarget at 42336 needs the period's first block (DOE-02).
       await oracle.connect(owner).recordPeriodStart(PERIOD_STARTS.byHeight[TARGET - 2016]);
-      return { oracle, cm, ctf };
+      return { oracle, cm, ctf, conditionId };
     }
 
     async function create(cm, questionType, metadata, slots, uri) {
@@ -119,8 +129,7 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
 
     it("should auto-resolve DifficultyThreshold at the settlement block (difficulty 3 > 2 → YES)", async function () {
       this.timeout(60000);
-      const { oracle, cm, ctf } = await boundaryOracle();
-      const conditionId = await create(cm, QuestionType.DifficultyThreshold, encodeDifficultyThreshold(2, TARGET), 2, "test://auto-resolve-threshold");
+      const { oracle, ctf, conditionId } = await boundaryOracle(QuestionType.DifficultyThreshold, encodeDifficultyThreshold(2, TARGET), 2, "test://auto-resolve-threshold");
 
       await submitRange(oracle, 42329, SETTLEMENT - 1);
       expect((await ctf.getPayoutNumerators(conditionId)).map(Number)).to.deep.equal([0, 0]); // not before settlement
@@ -130,8 +139,7 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
 
     it("should auto-resolve DifficultyRange into the bucket holding the real difficulty (3 ∈ [2, 4))", async function () {
       this.timeout(60000);
-      const { oracle, cm, ctf } = await boundaryOracle();
-      const conditionId = await create(cm, QuestionType.DifficultyRange, encodeDifficultyRange(TARGET, [2, 4]), 3, "test://auto-resolve-range");
+      const { oracle, ctf, conditionId } = await boundaryOracle(QuestionType.DifficultyRange, encodeDifficultyRange(TARGET, [2, 4]), 3, "test://auto-resolve-range");
 
       await submitRange(oracle, 42329, SETTLEMENT);
       expect((await ctf.getPayoutNumerators(conditionId)).map(Number)).to.deep.equal([0, 1, 0]);
@@ -167,20 +175,18 @@ describe("Oracle Auto-Resolution - End-to-End", function () {
 
       const metadata = encodeMiningDuration(startBlockHeight, blockCount, durationBuckets);
 
-      const [conditionId] = await conditionManager
+      const [conditionId] = await legacyWriter
         .connect(marketMaker)
-        .callStatic.createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .callStatic.createLegacyMiningDuration(
           metadata,
           3,
           "test://auto-resolve-duration",
           ethers.constants.HashZero
         );
 
-      const createTx = await conditionManager
+      const createTx = await legacyWriter
         .connect(marketMaker)
-        .createConditionWithMetadata(
-          QuestionType.MiningDuration,
+        .createLegacyMiningDuration(
           metadata,
           3,
           "test://auto-resolve-duration",
