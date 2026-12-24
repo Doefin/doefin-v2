@@ -1,0 +1,47 @@
+{
+  "ticket": "SCRUM-492",
+  "findings": [
+    "DOE-01",
+    "DOE-14"
+  ],
+  "purpose": "A cut that changes nothing (MarketDataFacet → a byte-identical copy), through the AccessManager and the owner Safe",
+  "network": "baseSepolia",
+  "chainId": 84532,
+  "diamond": "0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f",
+  "owner": "0xC45ab87c4D3A2630Aa11f956C38F6ca29aE5E257",
+  "ownerSafe": "0x01249C1cCb65d67f6490D6FC45ee0592d5c3cC37",
+  "git": {
+    "commit": "05ab466d5f6ea40cb6282256d4ea62770ee76faf",
+    "dirty": []
+  },
+  "build": {
+    "id": "ede6f4ac1af19e66846a3a761dc484ee",
+    "solc": "0.8.20+commit.a1b79de6",
+    "sources": 111,
+    "runtimeKeccak": "0xc04a3b20f59379f967edb6f932b86a518480ef64fedc0f79ea48464e1651db21"
+  },
+  "oldFacet": "0xcd5c4a30bc29bd6fbbe6349fb9f8c2086154823a",
+  "newFacet": "0xF53DB28Af5BfeF1B81265a037076f85E692134c9",
+  "selectors": [
+    "0x50f613ad",
+    "0x519f5099",
+    "0x55a89617",
+    "0x67220d1c",
+    "0x6b6445b6",
+    "0x82a0473d",
+    "0xa10f3dce",
+    "0xd7fb272f"
+  ],
+  "sampledMarkets": [
+    "0xaaa72869fe1887977aaf85b84fc4c5003cf07f3d6fc1e7311a5355b4215e0e78",
+    "0xbdd6c761ebc975ed52161c9a596d8ee0397e5e17658b489547c283315a8d9865",
+    "0x6bead90073dee70ddddf7f6db4c3b8a4c1e911e698ace5593782b2f7321151f4",
+    "0xc86afff85bb341a7691aaeedda6b2dfdf7645b5f38de3f5a60d4ec6264aaa3ac",
+    "0x3c133bfc63363d614e02d0ec0a6ea90578a7e9bc0e257f6a89c910172969eec6"
+  ],
+  "operationId": "0x21641fd74b6db928b8af3524a1c751651187356b1d1f9d2988d1d9621a198e70",
+  "stage": "scheduled",
+  "executableAt": 1798130752,
+  "txHash": "0x9b151a026f149ef4d6b160912a985efee9c261eed985605133d74ec26eef81ac",
+  "block": 75990417
+}
