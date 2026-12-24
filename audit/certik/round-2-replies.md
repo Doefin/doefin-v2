@@ -3,14 +3,11 @@
 One reply per finding, to paste into the CertiK dashboard, with the status to select there.
 
 The report has 25 findings. Fifteen are the round-1 findings word for word (DOE-02 to 07, 09 to 13,
-15, 19, 21 and 22): they keep their round-1 replies in [round-1-replies.md](round-1-replies.md),
-unchanged. The ten new findings are below.
+15, 19, 21 and 22). The report shows them as Pending again: paste their round-1 replies from
+[round-1-replies.md](round-1-replies.md) again, unchanged. The ten new findings are below.
 
 Before pasting:
 
-- Fill in `<MERGE>` once PR #44 is merged. The commit links work once the
-  branch is pushed, and stay valid after a merge commit (not a squash).
-- DOE-24 waits on the product decision (marked **DRAFT**). Do not paste it yet.
 - DOE-01 and DOE-14: select **Partially Resolved** while only Base Sepolia runs the governance
   setup; once Base mainnet does, update the reply with its addresses and select **Mitigated**.
 
@@ -21,9 +18,9 @@ Status to select: **No status: overall comment**
 ```text
 Remediation for the Doefin findings (preliminary report of 9 December 2026).
 
-Code: https://github.com/Doefin/doefin-v2, branch dev. The fifteen findings carried over from the report of 4 December 2026 are fixed in PR #42 (merge commit af10a85fcb94a93db4dba2a6064e7bfb7e40a76f) and keep their earlier replies. The new findings are fixed in PR #44 (merge commit <MERGE>). Each finding's reply lists its commits.
+Code: https://github.com/Doefin/doefin-v2, branch dev. The fifteen findings carried over from the report of 4 December 2026 are fixed in PR #42 (merge commit af10a85fcb94a93db4dba2a6064e7bfb7e40a76f) and keep their earlier replies. The new findings are fixed in PR #44 (merge commit 2b211aa6ce246cef09fe1a4f869e6120f0f8b8e4). Each finding's reply lists its commits.
 
-Tests: every code fix has a regression test in test/audit/DOE-<id>-*.test.js. Where a test says [pre-fix: ...], we ran it against the code before the fix and it failed as described. The full Hardhat suite passes (1,126 tests).
+Tests: every code fix has a regression test in test/audit/DOE-<id>-*.test.js. Where a test says [pre-fix: ...], we ran it against the code before the fix and it failed as described. The full Hardhat suite passes (1,134 tests).
 
 Deployment: the round-1 fixes are live on Base Sepolia since block 72905034, and the round-2 fixes since block 75627821 (upgrade tx 0x02def7357bb017e3275827bb983ae67035a079f0823b501f90480a9b343c59bd), both on Diamond 0x2f03d47520fb8bc8aDAab392BF280D99De7cAe3f. The new facets and the cut's initializer are verified on Basescan. Since block 75653588 that Diamond's owner is an OpenZeppelin AccessManager behind a 2-of-3 Safe, with a separate guardian Safe (DOE-01, DOE-14). Base mainnet has not been upgraded yet.
 ```
@@ -186,12 +183,16 @@ diamondCut waits the 7-day delay described in our DOE-01 reply. The Diamond's ow
 Live on Base Sepolia (3-hour delay, for testing) since block 75653588, handover 0xbab2d189efa62dcffd85f4c5a7fb94192ebbb482ba5360f0b702b3510a479973. Base mainnet follows after its pending upgrades.
 ```
 
-## DOE-24 (Discussion) — Fee-free direct splits and ERC-1155 transfers can bypass operator-supplied trading fees — **DRAFT, waits on the product decision**
+## DOE-24 (Discussion) — Fee-free direct splits and ERC-1155 transfers can bypass operator-supplied trading fees
 
-Status to select: **Acknowledged** (if the fee is meant for orderbook trades only)
+Status to select: **Acknowledged (intended)**
 
 ```text
-<DRAFT — confirm the policy first>
+Confirmed: the trading-fee policy is route-specific, by design.
 
-The trading-fee policy is route-specific. Trading fees pay for the operator's matching service and apply to matchOrders and fillOrder only. splitPosition, mergePositions and ERC-1155 transfers are standard conditional-token operations and stay fee-free, as in Gnosis CTF. The split stays fully collateralised, so no user is exposed. The protocol also charges a resolution fee on redemption, and on a full-set merge of a resolved condition, and that applies to positions however they were acquired.
+Trading fees pay for the operator's matching service, so they apply only to trades settled through matchOrders and fillOrder. splitPosition, mergePositions and ERC-1155 transfers are standard conditional-token operations and stay fee-free, as in Gnosis CTF and on Polymarket. The Doefin app offers split and merge on every market page. A split is always fully collateralised, so the sequence you describe puts neither users' nor the protocol's funds at risk. It is still recorded on-chain, by the PositionSplit and TransferSingle events, though not as an order fill. Parties who trade this way must find each other and settle the payment between themselves, without the orderbook's prices or its atomic settlement.
+
+The fee that applies however positions were acquired is the resolution fee (resolutionFeeBps, at most 5%), charged on redemption and on a full-set merge of a resolved condition. It is set to 0 on Base Sepolia and Base mainnet today.
+
+We will not add a fee to splits or restrict transfers. A split fee would also charge market makers for the inventory they quote, and would not stop the transfer of positions already held. Limiting splits, merges or transfers to the operator would make every exit depend on it, which adds to the centralisation raised in DOE-01.
 ```
